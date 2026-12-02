@@ -1,0 +1,100 @@
+package credentials
+
+import (
+	context "context"
+	errors "errors"
+	svc_contracts "github.com/Wei-Shaw/sub2api/internal/service/contracts"
+	fnv "hash/fnv"
+	strings "strings"
+	time "time"
+)
+
+// Base warm window: refresh when access token lifetime remaining is below this.
+// Grok access tokens are typically ~1h; refreshing up to 1h early keeps the pool
+// warm for request path cache misses.
+const GrokTokenRefreshSkew = time.Hour
+
+// Stampede spread: each account's effective warm window is reduced by a
+// deterministic offset in [0, grokTokenRefreshJitterMax] so co-imported accounts
+// do not all refresh in the same TokenRefreshService cycle (grok2api-style
+// RefreshDueAt scatter).
+const grokTokenRefreshJitterMax = 3 * time.Minute
+
+// Floor so jitter cannot shrink the window below a useful threshold.
+const GrokTokenRefreshSkewMin = 30 * time.Minute
+
+type GrokTokenRefresher struct {
+	grokOAuthService GrokOAuthTokenService
+}
+
+func NewGrokTokenRefresher(grokOAuthService GrokOAuthTokenService) *GrokTokenRefresher {
+	return &GrokTokenRefresher{grokOAuthService: grokOAuthService}
+}
+
+func (r *GrokTokenRefresher) CacheKey(account *svc_contracts.Account) string {
+	return GrokTokenCacheKey(account)
+}
+
+func (r *GrokTokenRefresher) CanRefresh(account *svc_contracts.Account) bool {
+	return account != nil && account.Platform == svc_contracts.PlatformGrok && account.Type == svc_contracts.AccountTypeOAuth &&
+		strings.TrimSpace(account.GetGrokRefreshToken()) != ""
+}
+
+func (r *GrokTokenRefresher) NeedsRefresh(account *svc_contracts.Account, refreshWindow time.Duration) bool {
+	if account == nil || strings.TrimSpace(account.GetGrokRefreshToken()) == "" {
+		return false
+	}
+	if strings.TrimSpace(account.GetGrokAccessToken()) == "" {
+		return true
+	}
+	expiresAt := account.GetCredentialAsTime("expires_at")
+	if expiresAt == nil {
+		return true
+	}
+	if refreshWindow < GrokTokenRefreshSkew {
+		refreshWindow = GrokTokenRefreshSkew
+	}
+	// Deterministic per-account jitter: spread warm refreshes without random
+	// non-determinism in tests (hash of account id).
+	refreshWindow = GrokTokenRefreshWindowWithJitter(account.ID, refreshWindow)
+	return time.Until(*expiresAt) < refreshWindow
+}
+
+// grokTokenRefreshWindowWithJitter returns refreshWindow minus a stable offset
+// in [0, jitterMax] based on accountID. Result is never below grokTokenRefreshSkewMin
+// when the base window is at least that large.
+func GrokTokenRefreshWindowWithJitter(accountID int64, refreshWindow time.Duration) time.Duration {
+	if accountID <= 0 || refreshWindow <= GrokTokenRefreshSkewMin {
+		return refreshWindow
+	}
+	h := fnv.New32a()
+	var b [8]byte
+	id := uint64(accountID)
+	for i := 0; i < 8; i++ {
+		b[i] = byte(id >> (8 * i))
+	}
+	_, _ = h.Write(b[:])
+	// Jitter in [0, grokTokenRefreshJitterMax).
+	jitter := time.Duration(h.Sum32()%uint32(grokTokenRefreshJitterMax/time.Second)) * time.Second
+	out := refreshWindow - jitter
+	if out < GrokTokenRefreshSkewMin {
+		return GrokTokenRefreshSkewMin
+	}
+	return out
+}
+
+func (r *GrokTokenRefresher) Refresh(ctx context.Context, account *svc_contracts.Account) (map[string]any, error) {
+	if r == nil || r.grokOAuthService == nil {
+		return nil, errors.New("grok oauth service is not configured")
+	}
+	tokenInfo, err := r.grokOAuthService.RefreshAccountToken(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	newCredentials := r.grokOAuthService.BuildAccountCredentials(tokenInfo)
+	newCredentials = MergeCredentials(account.Credentials, newCredentials)
+	if baseURL := strings.TrimSpace(account.GetCredential("base_url")); baseURL != "" {
+		newCredentials["base_url"] = baseURL
+	}
+	return newCredentials, nil
+}

@@ -1,0 +1,55 @@
+package settings
+
+import (
+	accountdomain "github.com/Wei-Shaw/sub2api/internal/service/account"
+)
+
+const WebSearchModeEnabled = accountdomain.WebSearchModeEnabled
+
+const WebSearchModeDisabled = accountdomain.WebSearchModeDisabled
+
+const toolTypeWebSearchPrefix = accountdomain.ToolTypeWebSearchPrefix
+
+const toolTypeGoogleSearch = accountdomain.ToolTypeGoogleSearch
+
+const toolNameGoogleSearch = accountdomain.ToolNameGoogleSearch
+
+const toolNameWebSearch2025 = accountdomain.ToolNameWebSearch2025
+
+const OllamaCloudUsageMinFetchInterval = accountdomain.OllamaCloudUsageMinFetchInterval
+
+const ollamaCloudUsageSettingsURL = accountdomain.OllamaCloudUsageSettingsURL
+
+const ollamaCloudUsageDefaultIntervalMinutes = accountdomain.OllamaCloudUsageDefaultIntervalMinutes
+
+const ollamaCloudUsageMinIntervalMinutes = accountdomain.OllamaCloudUsageMinIntervalMinutes
+
+const ollamaCloudUsageMaxIntervalMinutes = accountdomain.OllamaCloudUsageMaxIntervalMinutes
+
+const ollamaCloudUsageDefaultDebounceMinutes = accountdomain.OllamaCloudUsageDefaultDebounceMinutes
+
+const ollamaCloudUsageMinDebounceMinutes = accountdomain.OllamaCloudUsageMinDebounceMinutes
+
+const ollamaCloudUsageMaxDebounceMinutes = accountdomain.OllamaCloudUsageMaxDebounceMinutes
+
+const ollamaCloudUsageCycleInterval = accountdomain.OllamaCloudUsageCycleInterval
+
+const OllamaCloudUsageManualRefreshInterval = accountdomain.OllamaCloudUsageManualRefreshInterval
+
+const ollamaCloudUsageRequestTimeout = accountdomain.OllamaCloudUsageRequestTimeout
+
+const OllamaCloudUsageMaxBodyBytes = accountdomain.OllamaCloudUsageMaxBodyBytes
+
+const OllamaCloudUsageMaxSessionBytes = accountdomain.OllamaCloudUsageMaxSessionBytes
+
+const ollamaCloudUsageMaxPerCycle = accountdomain.OllamaCloudUsageMaxPerCycle
+
+const OllamaCloudUsageConcurrency = accountdomain.OllamaCloudUsageConcurrency
+
+const OllamaCloudUsageMaxDelay = accountdomain.OllamaCloudUsageMaxDelay
+
+const OllamaCloudUsageLeaderLockKey = accountdomain.OllamaCloudUsageLeaderLockKey
+
+const ollamaCloudUsageLeaderLockTTL = accountdomain.OllamaCloudUsageLeaderLockTTL
+
+const CodexCLIUserAgentSuffix = accountdomain.CodexCLIUserAgentSuffix

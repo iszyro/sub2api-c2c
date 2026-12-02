@@ -1,0 +1,11 @@
+package moderation
+
+import (
+	mailer "github.com/Wei-Shaw/sub2api/internal/service/mailer"
+)
+
+const NotificationEmailEventContentModerationViolation = mailer.NotificationEmailEventContentModerationViolation
+
+const NotificationEmailEventContentModerationDisabled = mailer.NotificationEmailEventContentModerationDisabled
+
+const NotificationEmailEventCyberPolicyNotice = mailer.NotificationEmailEventCyberPolicyNotice
