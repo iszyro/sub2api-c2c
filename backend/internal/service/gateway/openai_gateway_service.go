@@ -1,0 +1,1148 @@
+package gateway
+
+import (
+	context "context"
+	sha256 "crypto/sha256"
+	hex "encoding/hex"
+	json "encoding/json"
+	errors "errors"
+	fmt "fmt"
+	config "github.com/Wei-Shaw/sub2api/internal/config"
+	ip "github.com/Wei-Shaw/sub2api/internal/pkg/ip"
+	logger "github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	openai "github.com/Wei-Shaw/sub2api/internal/pkg/openai"
+	liveattestation "github.com/Wei-Shaw/sub2api/internal/platform/liveattestation"
+	svc_contracts "github.com/Wei-Shaw/sub2api/internal/service/contracts"
+	svc_credentials "github.com/Wei-Shaw/sub2api/internal/service/credentials"
+	svc_entitlement "github.com/Wei-Shaw/sub2api/internal/service/entitlement"
+	svc_integrations "github.com/Wei-Shaw/sub2api/internal/service/integrations"
+	svc_settings "github.com/Wei-Shaw/sub2api/internal/service/settings"
+	responseheaders "github.com/Wei-Shaw/sub2api/internal/util/responseheaders"
+	xxhash "github.com/cespare/xxhash/v2"
+	gin "github.com/gin-gonic/gin"
+	zap "go.uber.org/zap"
+	slog "log/slog"
+	rand "math/rand"
+	http "net/http"
+	strings "strings"
+	sync "sync"
+	atomic "sync/atomic"
+	time "time"
+)
+
+// OpenAI allowed headers whitelist (for non-passthrough).
+var openaiAllowedHeaders = map[string]bool{
+	"accept-language":         true,
+	"content-type":            true,
+	"conversation_id":         true,
+	"openai-beta":             true,
+	"user-agent":              true,
+	"originator":              true,
+	"session_id":              true,
+	"x-codex-beta-features":   true,
+	"x-codex-installation-id": true,
+	"x-codex-turn-state":      true,
+	"x-codex-turn-metadata":   true,
+	"x-codex-window-id":       true,
+	ResponsesLiteHeaderKey:    true,
+}
+
+// OpenAI passthrough allowed headers whitelist.
+// 透传模式下仅放行这些低风险请求头，避免将非标准/环境噪声头传给上游触发风控。
+var openaiPassthroughAllowedHeaders = map[string]bool{
+	"accept":                  true,
+	"accept-language":         true,
+	"content-type":            true,
+	"conversation_id":         true,
+	"openai-beta":             true,
+	"user-agent":              true,
+	"originator":              true,
+	"session_id":              true,
+	"x-codex-beta-features":   true,
+	"x-codex-installation-id": true,
+	"x-codex-turn-state":      true,
+	"x-codex-turn-metadata":   true,
+	"x-codex-window-id":       true,
+	ResponsesLiteHeaderKey:    true,
+}
+
+// codex_cli_only 拒绝时记录的请求头白名单（仅用于诊断日志，不参与上游透传）
+var codexCLIOnlyDebugHeaderWhitelist = []string{
+	"User-Agent",
+	"Content-Type",
+	"Accept",
+	"Accept-Language",
+	"OpenAI-Beta",
+	"Originator",
+	"Session_ID",
+	"Conversation_ID",
+	"X-Request-ID",
+	"X-Client-Request-ID",
+	"X-Forwarded-For",
+	"X-Real-IP",
+}
+
+// OpenAIUsage represents OpenAI API response usage
+type OpenAIUsage struct {
+	InputTokens              int `json:"input_tokens"`
+	ImageInputTokens         int `json:"image_input_tokens,omitempty"`
+	ImageCacheReadTokens     int `json:"image_cache_read_tokens,omitempty"`
+	OutputTokens             int `json:"output_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
+	ImageOutputTokens        int `json:"image_output_tokens,omitempty"`
+}
+
+// OpenAIForwardResult represents the result of forwarding
+type OpenAIForwardResult struct {
+	RequestID  string
+	ResponseID string
+	// UpstreamHeaders 是直接上游的响应头，用于按账户配置解析上游请求标识。
+	UpstreamHeaders http.Header
+	Usage           OpenAIUsage
+	Model           string // 原始模型（用于响应和日志显示）
+	// BillingModel is the model used for cost calculation.
+	// When non-empty, CalculateCost uses this instead of Model.
+	// This is set by the Anthropic Messages conversion path where
+	// the mapped upstream model differs from the client-facing model.
+	BillingModel string
+	// UpstreamModel is the actual model sent to the upstream provider after mapping.
+	// Empty when no mapping was applied (requested model was used as-is).
+	UpstreamModel string
+	// UpstreamResponseModel is captured from the raw successful upstream
+	// response before any client-facing rewrite or protocol conversion.
+	UpstreamResponseModel         string
+	UpstreamResponseModelConflict bool
+	// UpstreamResponseServiceTier is the tier the upstream reports having used
+	// (response service_tier: "priority" / "default" / "flex" / ...); "" when not declared.
+	UpstreamResponseServiceTier string
+	// UpstreamEndpoint is the actual upstream API path used for this request.
+	// It avoids guessing when one downstream protocol can use multiple upstream endpoints.
+	UpstreamEndpoint string
+	// ServiceTier is the final tier sent upstream after policy rewriting.
+	// The upstream response declaration remains separate above and is reconciled
+	// at usage-recording time, where the credential protocol is available.
+	ServiceTier *string
+	// ReasoningEffort is extracted from request body (reasoning.effort) or derived from model suffix
+	// after group policy rewriting and model-family remapping.
+	// Stored for usage records display; nil means not provided / not applicable.
+	ReasoningEffort *string
+	// RequestedReasoningEffort is the client-requested effort before mapping.
+	// Empty/nil means it should fall back to ReasoningEffort at persistence.
+	RequestedReasoningEffort *string
+	Stream                   bool
+	OpenAIWSMode             bool
+	// UpstreamTerminalEvent is the normalized terminal event observed on an
+	// upstream Responses WebSocket turn. Empty preserves legacy/non-WS success.
+	UpstreamTerminalEvent string
+	ResponseHeaders       http.Header
+	Duration              time.Duration
+	FirstTokenMs          *int
+	ClientDisconnect      bool
+	ImageCount            int
+	// ImageEndpoint 标记请求来自专用图片端点；分组 image_count_billing 开关
+	// 只对这类请求生效，混合 Responses/Chat/WS 请求仍按 token 计费。
+	ImageEndpoint      bool
+	ImageSize          string
+	ImageInputSize     string
+	ImageOutputSize    string
+	ImageOutputSizes   []string
+	ImageSizeSource    string
+	ImageSizeBreakdown map[string]int
+	VideoCount         int
+	VideoResolution    string
+	// VideoDurationSeconds 是提交时请求的生成时长（xAI 按输出秒数计费），已归一化到 1-15 秒。
+	VideoDurationSeconds int
+	// WebSearchCalls 是 Codex alpha/search 网页搜索调用次数（每次成功请求为 1）。
+	// 上游不返回 usage 字段，>0 时走按次计费（分组单价 × 次数 × 倍率）。
+	WebSearchCalls int
+	// SearchCount is Grok-native web_search / tool search call count (per 1k pricing).
+	SearchCount int
+	// AudioUsage carries Voice billing units when present.
+	AudioUsage *AudioUsage
+
+	WsReplayInput                []json.RawMessage `json:"-" yaml:"-" xml:"-"`
+	WsReplayInputExists          bool              `json:"-" yaml:"-" xml:"-"`
+	wsAccountFailoverReplayInput []json.RawMessage
+}
+
+// SucceededForScheduling reports whether this result is an upstream success
+// that may clear model-scoped transient state. The zero value remains a success
+// for existing non-WS callers.
+func (r *OpenAIForwardResult) SucceededForScheduling() bool {
+	if r == nil || !r.OpenAIWSMode || r.UpstreamTerminalEvent == "" {
+		return true
+	}
+	switch r.UpstreamTerminalEvent {
+	case "response.completed", "response.done":
+		return true
+	default:
+		return false
+	}
+}
+
+const openAIResponsesUpstreamEndpoint = "/v1/responses"
+
+// stampOpenAIResponsesUpstreamEndpoint records that this attempt hit the
+// Responses API. OpenCode Go / CN accounts cannot derive that from inbound
+// path (DeriveUpstreamEndpoint falls back to the client URL).
+func StampOpenAIResponsesUpstreamEndpoint(c *gin.Context, result *OpenAIForwardResult) {
+	SetActualOpenAIUpstreamEndpoint(c, openAIResponsesUpstreamEndpoint)
+	if result == nil {
+		return
+	}
+	if strings.TrimSpace(result.UpstreamEndpoint) == "" {
+		result.UpstreamEndpoint = openAIResponsesUpstreamEndpoint
+	}
+}
+
+// SetActualOpenAIUpstreamEndpoint records the endpoint selected by the current
+// forwarding attempt. It covers error paths where no OpenAIForwardResult is
+// available for usage and operations logging.
+func SetActualOpenAIUpstreamEndpoint(c *gin.Context, endpoint string) {
+	if c == nil {
+		return
+	}
+	if endpoint = strings.TrimSpace(endpoint); endpoint != "" {
+		c.Set(openAIUpstreamEndpointContextKey, endpoint)
+	}
+}
+
+// ClearActualOpenAIUpstreamEndpoint 清理当前转发尝试记录的端点。
+// Handler 会在账号 failover 尝试间复用同一个 Gin context，因此每次尝试
+// 都必须从无残留状态开始。
+func ClearActualOpenAIUpstreamEndpoint(c *gin.Context) {
+	if c == nil {
+		return
+	}
+	c.Set(openAIUpstreamEndpointContextKey, "")
+}
+
+// GetActualOpenAIUpstreamEndpoint returns the endpoint recorded by the latest
+// forwarding attempt in this request.
+func GetActualOpenAIUpstreamEndpoint(c *gin.Context) string {
+	if c == nil {
+		return ""
+	}
+	value, exists := c.Get(openAIUpstreamEndpointContextKey)
+	if !exists {
+		return ""
+	}
+	endpoint, _ := value.(string)
+	return strings.TrimSpace(endpoint)
+}
+
+type OpenAIWSRetryMetricsSnapshot struct {
+	RetryAttemptsTotal            int64 `json:"retry_attempts_total"`
+	RetryBackoffMsTotal           int64 `json:"retry_backoff_ms_total"`
+	RetryExhaustedTotal           int64 `json:"retry_exhausted_total"`
+	NonRetryableFastFallbackTotal int64 `json:"non_retryable_fast_fallback_total"`
+}
+
+type OpenAICompatibilityFallbackMetricsSnapshot struct {
+	SessionHashLegacyReadFallbackTotal int64   `json:"session_hash_legacy_read_fallback_total"`
+	SessionHashLegacyReadFallbackHit   int64   `json:"session_hash_legacy_read_fallback_hit"`
+	SessionHashLegacyDualWriteTotal    int64   `json:"session_hash_legacy_dual_write_total"`
+	SessionHashLegacyReadHitRate       float64 `json:"session_hash_legacy_read_hit_rate"`
+
+	MetadataLegacyFallbackIsMaxTokensOneHaikuTotal int64 `json:"metadata_legacy_fallback_is_max_tokens_one_haiku_total"`
+	MetadataLegacyFallbackThinkingEnabledTotal     int64 `json:"metadata_legacy_fallback_thinking_enabled_total"`
+	MetadataLegacyFallbackPrefetchedStickyAccount  int64 `json:"metadata_legacy_fallback_prefetched_sticky_account_total"`
+	MetadataLegacyFallbackPrefetchedStickyGroup    int64 `json:"metadata_legacy_fallback_prefetched_sticky_group_total"`
+	MetadataLegacyFallbackSingleAccountRetryTotal  int64 `json:"metadata_legacy_fallback_single_account_retry_total"`
+	MetadataLegacyFallbackAccountSwitchCountTotal  int64 `json:"metadata_legacy_fallback_account_switch_count_total"`
+	MetadataLegacyFallbackTotal                    int64 `json:"metadata_legacy_fallback_total"`
+}
+
+type OpenAIWSRetryMetrics struct {
+	retryAttempts            atomic.Int64
+	retryBackoffMs           atomic.Int64
+	retryExhausted           atomic.Int64
+	nonRetryableFastFallback atomic.Int64
+}
+
+type AccountWriteThrottle struct {
+	minInterval time.Duration
+	mu          sync.Mutex
+	lastByID    map[int64]time.Time
+}
+
+func NewAccountWriteThrottle(minInterval time.Duration) *AccountWriteThrottle {
+	return &AccountWriteThrottle{
+		minInterval: minInterval,
+		lastByID:    make(map[int64]time.Time),
+	}
+}
+
+func (t *AccountWriteThrottle) Allow(id int64, now time.Time) bool {
+	if t == nil || id <= 0 || t.minInterval <= 0 {
+		return true
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if last, ok := t.lastByID[id]; ok && now.Sub(last) < t.minInterval {
+		return false
+	}
+	t.lastByID[id] = now
+
+	if len(t.lastByID) > 4096 {
+		cutoff := now.Add(-4 * t.minInterval)
+		for accountID, writtenAt := range t.lastByID {
+			if writtenAt.Before(cutoff) {
+				delete(t.lastByID, accountID)
+			}
+		}
+	}
+
+	return true
+}
+
+var defaultOpenAICodexSnapshotPersistThrottle = NewAccountWriteThrottle(openAICodexSnapshotPersistMinInterval)
+
+// ErrNoAvailableCompactAccounts indicates a legacy /responses/compact request
+// needs compact support but no compatible account is available.
+var ErrNoAvailableCompactAccounts = errors.New("no available accounts support /responses/compact")
+
+// OpenAIGatewayService handles OpenAI API gateway operations
+type OpenAIGatewayService struct {
+	InternalAccountRepo         svc_contracts.AccountRepository      `json:"-" yaml:"-" xml:"-"`
+	InternalUsageLogRepo        svc_contracts.UsageLogRepository     `json:"-" yaml:"-" xml:"-"`
+	UsageBillingRepo            svc_contracts.UsageBillingRepository `json:"-" yaml:"-" xml:"-"`
+	userRepo                    svc_contracts.UserRepository
+	userSubRepo                 svc_contracts.UserSubscriptionRepository
+	Cache                       GatewayCache                            `json:"-" yaml:"-" xml:"-"`
+	Cfg                         *config.Config                          `json:"-" yaml:"-" xml:"-"`
+	CodexDetector               CodexClientRestrictionDetector          `json:"-" yaml:"-" xml:"-"`
+	SchedulerSnapshot           *svc_contracts.SchedulerSnapshotService `json:"-" yaml:"-" xml:"-"`
+	InternalConcurrencyService  *svc_contracts.ConcurrencyService       `json:"-" yaml:"-" xml:"-"`
+	InternalBillingService      *svc_contracts.BillingService           `json:"-" yaml:"-" xml:"-"`
+	InternalRateLimitService    *RateLimitService                       `json:"-" yaml:"-" xml:"-"`
+	billingCacheService         *svc_entitlement.BillingCacheService
+	UserGroupRateResolver       *UserGroupRateResolver               `json:"-" yaml:"-" xml:"-"`
+	HttpUpstream                svc_contracts.HTTPUpstream           `json:"-" yaml:"-" xml:"-"`
+	InternalPluginManager       *svc_integrations.PluginManager      `json:"-" yaml:"-" xml:"-"`
+	InternalDeferredService     *svc_contracts.DeferredService       `json:"-" yaml:"-" xml:"-"`
+	InternalOpenAITokenProvider *svc_credentials.OpenAITokenProvider `json:"-" yaml:"-" xml:"-"`
+	InternalGrokTokenProvider   *svc_credentials.GrokTokenProvider   `json:"-" yaml:"-" xml:"-"`
+	ToolCorrector               *CodexToolCorrector                  `json:"-" yaml:"-" xml:"-"`
+	OpenaiWSResolver            OpenAIWSProtocolResolver             `json:"-" yaml:"-" xml:"-"`
+	InternalResolver            *svc_contracts.ModelPricingResolver  `json:"-" yaml:"-" xml:"-"`
+	InternalChannelService      *svc_contracts.ChannelService        `json:"-" yaml:"-" xml:"-"`
+	balanceNotifyService        *svc_entitlement.BalanceNotifyService
+	InternalSettingService      *svc_settings.SettingService `json:"-" yaml:"-" xml:"-"`
+	userPlatformQuotaRepo       svc_contracts.UserPlatformQuotaRepository
+	LiveAttestation             liveattestation.Provider      `json:"-" yaml:"-" xml:"-"`
+	LiveAttestationCipher       svc_contracts.SecretEncryptor `json:"-" yaml:"-" xml:"-"`
+
+	openaiWSPoolOnce               sync.Once
+	openaiWSStateStoreOnce         sync.Once
+	openaiSchedulerOnce            sync.Once
+	openaiProxyStreamCircuitOnce   sync.Once
+	openaiWSPassthroughDialerOnce  sync.Once
+	openaiModelTransientOnce       sync.Once
+	agentIdentityTaskMu            sync.Mutex
+	OpenaiWSPool                   *OpenAIWSConnPool  `json:"-" yaml:"-" xml:"-"`
+	OpenaiWSStateStore             OpenAIWSStateStore `json:"-" yaml:"-" xml:"-"`
+	openaiScheduler                OpenAIAccountScheduler
+	OpenaiWSPassthroughDialer      svc_contracts.OpenAIWSClientDialer `json:"-" yaml:"-" xml:"-"`
+	openaiWSSessionPreemptions     OpenAIWSSessionPreemptRegistry
+	OpenaiAccountStats             *OpenAIAccountRuntimeStats        `json:"-" yaml:"-" xml:"-"`
+	OpenaiModelTransient           *OpenAIAccountModelTransientState `json:"-" yaml:"-" xml:"-"`
+	OpenaiProxyStreamCircuit       *OpenAIProxyStreamCircuit         `json:"-" yaml:"-" xml:"-"`
+	openaiProxyStreamFailOpenLogAt atomic.Int64
+
+	openaiWSFallbackUntil               sync.Map // key: int64(accountID), value: time.Time
+	OpenaiAccountRuntimeBlockUntil      sync.Map `json:"-" yaml:"-" xml:"-"` // key: int64(accountID), value: time.Time
+	openaiAccountRuntimeBlockLocks      sync.Map // key: int64(accountID), value: *sync.Mutex
+	openaiAccountRuntimeBlockGeneration sync.Map // key: int64(accountID), value: uint64
+	openaiAccountRuntimeBlockSequence   atomic.Uint64
+	OpenaiOAuth429RetryStartedAt        sync.Map `json:"-" yaml:"-" xml:"-"` // key: int64(accountID), value: time.Time
+	grokCredentialMutationLocks         sync.Map // key: int64(accountID), value: *sync.Mutex
+	openaiOAuth429WindowStartUnixNano   atomic.Int64
+	openaiOAuth429WindowCount           atomic.Int64
+	openaiWSRetryMetrics                OpenAIWSRetryMetrics
+	ResponseHeaderFilter                *responseheaders.CompiledHeaderFilter `json:"-" yaml:"-" xml:"-"`
+	CodexSnapshotThrottle               *AccountWriteThrottle                 `json:"-" yaml:"-" xml:"-"`
+	OpenAIModelsCache                   OpenAIModelsCache                     `json:"-" yaml:"-" xml:"-"`
+	OpenaiCompatSessionResponses        SessionMemoryCache                    `json:"-" yaml:"-" xml:"-"`
+	OpenaiCompatAnthropicDigestSessions SessionMemoryCache                    `json:"-" yaml:"-" xml:"-"`
+	// openaiCodexTurnStateOrigins: 下游会话 seed → openAICodexTurnStateOrigin，
+	// 记录最近一次向该会话下发 x-codex-turn-state 的铸造账号，供出站守卫
+	// 剥离跨账号回带（openai_codex_turn_state.go）。
+	OpenaiCodexTurnStateOrigins sync.Map      `json:"-" yaml:"-" xml:"-"`
+	OpenaiCodexTurnStateWrites  atomic.Uint64 `json:"-" yaml:"-" xml:"-"`
+}
+
+// NewOpenAIGatewayService creates a new OpenAIGatewayService
+func NewOpenAIGatewayService(
+	accountRepo svc_contracts.AccountRepository,
+	usageLogRepo svc_contracts.UsageLogRepository,
+	usageBillingRepo svc_contracts.UsageBillingRepository,
+	userRepo svc_contracts.UserRepository,
+	userSubRepo svc_contracts.UserSubscriptionRepository,
+	userGroupRateRepo svc_contracts.UserGroupRateRepository,
+	cache GatewayCache,
+	cfg *config.Config,
+	schedulerSnapshot *svc_contracts.SchedulerSnapshotService,
+	concurrencyService *svc_contracts.ConcurrencyService,
+	billingService *svc_contracts.BillingService,
+	rateLimitService *RateLimitService,
+	billingCacheService *svc_entitlement.BillingCacheService,
+	httpUpstream svc_contracts.HTTPUpstream,
+	deferredService *svc_contracts.DeferredService,
+	openAITokenProvider *svc_credentials.OpenAITokenProvider,
+	grokTokenProvider *svc_credentials.GrokTokenProvider,
+	resolver *svc_contracts.ModelPricingResolver,
+	channelService *svc_contracts.ChannelService,
+	balanceNotifyService *svc_entitlement.BalanceNotifyService,
+	settingService *svc_settings.SettingService,
+	userPlatformQuotaRepo svc_contracts.UserPlatformQuotaRepository,
+) *OpenAIGatewayService {
+	// enforceCodexIdentityHeaders 是 HTTP / 透传 / WS / 探针 等出站路径共用的纯函数收口点，
+	// 拿不到配置，故在此发布进程级开关快照。配置取反义，零值即「强制统一出口开启」。
+	if cfg != nil {
+		SetCodexIdentityEnforcementEnabled(!cfg.Gateway.DisableCodexIdentityEnforcement)
+	}
+	svc := &OpenAIGatewayService{
+		InternalAccountRepo:        accountRepo,
+		InternalUsageLogRepo:       usageLogRepo,
+		UsageBillingRepo:           usageBillingRepo,
+		userRepo:                   userRepo,
+		userSubRepo:                userSubRepo,
+		Cache:                      cache,
+		Cfg:                        cfg,
+		CodexDetector:              NewOpenAICodexClientRestrictionDetector(cfg),
+		SchedulerSnapshot:          schedulerSnapshot,
+		InternalConcurrencyService: concurrencyService,
+		InternalBillingService:     billingService,
+		InternalRateLimitService:   rateLimitService,
+		billingCacheService:        billingCacheService,
+		UserGroupRateResolver: NewUserGroupRateResolver(
+			userGroupRateRepo,
+			nil,
+			ResolveUserGroupRateCacheTTL(cfg),
+			nil,
+			"service.openai_gateway",
+		),
+		HttpUpstream:                httpUpstream,
+		InternalDeferredService:     deferredService,
+		InternalOpenAITokenProvider: openAITokenProvider,
+		InternalGrokTokenProvider:   grokTokenProvider,
+		ToolCorrector:               NewCodexToolCorrector(),
+		OpenaiWSResolver:            NewOpenAIWSProtocolResolver(cfg),
+		InternalResolver:            resolver,
+		InternalChannelService:      channelService,
+		balanceNotifyService:        balanceNotifyService,
+		InternalSettingService:      settingService,
+		userPlatformQuotaRepo:       userPlatformQuotaRepo,
+		LiveAttestation:             liveattestation.NewProvider(),
+		LiveAttestationCipher:       NewLiveAttestationCipher(cfg),
+		ResponseHeaderFilter:        CompileResponseHeaderFilter(cfg),
+		CodexSnapshotThrottle:       NewAccountWriteThrottle(openAICodexSnapshotPersistMinInterval),
+		OpenaiModelTransient:        NewOpenAIAccountModelTransientState(openAIModelTransientDefaultMax),
+	}
+	if rateLimitService != nil {
+		rateLimitService.SetAccountRuntimeBlocker(svc)
+	}
+	if openAITokenProvider != nil {
+		openAITokenProvider.SetAccountRuntimeBlocker(svc)
+	}
+	svc.logOpenAIWSModeBootstrap()
+	return svc
+}
+
+// ResolveChannelMapping 解析渠道级模型映射（代理到 ChannelService）
+func (s *OpenAIGatewayService) ResolveChannelMapping(ctx context.Context, groupID int64, model string) ChannelMappingResult {
+	if s.InternalChannelService == nil {
+		return ChannelMappingResult{MappedModel: model}
+	}
+	return s.InternalChannelService.ResolveChannelMapping(ctx, groupID, model)
+}
+
+// IsModelRestricted 检查模型是否被渠道限制（代理到 ChannelService）
+func (s *OpenAIGatewayService) IsModelRestricted(ctx context.Context, groupID int64, model string) bool {
+	if s.InternalChannelService == nil {
+		return false
+	}
+	return s.InternalChannelService.IsModelRestricted(ctx, groupID, model)
+}
+
+// ResolveChannelMappingAndRestrict 解析渠道映射。
+// 模型限制检查已移至调度阶段，restricted 始终返回 false。
+func (s *OpenAIGatewayService) ResolveChannelMappingAndRestrict(ctx context.Context, groupID *int64, model string) (ChannelMappingResult, bool) {
+	if s.InternalChannelService == nil {
+		return ChannelMappingResult{MappedModel: model}, false
+	}
+	return s.InternalChannelService.ResolveChannelMappingAndRestrict(ctx, groupID, model)
+}
+
+// isCodexImageGenerationBridgeEnabled 决定是否为 Codex 客户端自动注入 hosted
+// image_generation 工具。该工具是 OpenAI Responses 专属能力，Kimi / DeepSeek /
+// MiniMax 等经 OpenAI 网关转发的原生 Responses 上游不识别，注入后会被 400 拒绝，
+// 因此非 OpenAI 平台账号一律不桥接，后续再按账号 → 渠道 → 全局的优先级取开关。
+func (s *OpenAIGatewayService) IsCodexImageGenerationBridgeEnabled(ctx context.Context, account *svc_contracts.Account, apiKey *svc_contracts.APIKey) bool {
+	if account == nil || account.Platform != svc_contracts.PlatformOpenAI {
+		return false
+	}
+	if override := account.CodexImageGenerationBridgeOverride(); override != nil {
+		return *override
+	}
+	if s != nil && s.InternalChannelService != nil && apiKey != nil && apiKey.GroupID != nil {
+		ch, err := s.InternalChannelService.GetChannelForGroup(ctx, *apiKey.GroupID)
+		if err != nil {
+			slog.Warn("failed to resolve codex image generation bridge channel override", "group_id", *apiKey.GroupID, "error", err)
+		} else if override := ch.CodexImageGenerationBridgeOverride(svc_contracts.PlatformOpenAI); override != nil {
+			return *override
+		}
+	}
+	return s != nil && s.Cfg != nil && s.Cfg.Gateway.CodexImageGenerationBridgeEnabled
+}
+
+func (s *OpenAIGatewayService) CheckChannelPricingRestriction(ctx context.Context, groupID *int64, requestedModel string) bool {
+	if groupID == nil || s.InternalChannelService == nil || requestedModel == "" {
+		return false
+	}
+	mapping := s.InternalChannelService.ResolveChannelMapping(ctx, *groupID, requestedModel)
+	billingModel := BillingModelForRestriction(mapping.BillingModelSource, requestedModel, mapping.MappedModel)
+	if billingModel == "" {
+		return false
+	}
+	return s.InternalChannelService.IsModelRestricted(ctx, *groupID, billingModel)
+}
+
+func (s *OpenAIGatewayService) IsUpstreamModelRestrictedByChannel(ctx context.Context, groupID int64, account *svc_contracts.Account, requestedModel string, requireCompact bool) bool {
+	if s.InternalChannelService == nil {
+		return false
+	}
+	if compactForwardModel, ok := openAIForwardModelFromContext(ctx); ok {
+		requestedModel = compactForwardModel.model
+		requireCompact = compactForwardModel.useCompactModelMapping
+	}
+	upstreamModel := svc_contracts.InternalResolveOpenAIAccountUpstreamModelForRequest(account, requestedModel, requireCompact)
+	if upstreamModel == "" {
+		return false
+	}
+	return s.InternalChannelService.IsModelRestricted(ctx, groupID, upstreamModel)
+}
+
+func (s *OpenAIGatewayService) needsUpstreamChannelRestrictionCheck(ctx context.Context, groupID *int64) bool {
+	if groupID == nil || s.InternalChannelService == nil {
+		return false
+	}
+	ch, err := s.InternalChannelService.GetChannelForGroup(ctx, *groupID)
+	if err != nil {
+		slog.Warn("failed to check openai channel upstream restriction", "group_id", *groupID, "error", err)
+		return false
+	}
+	if ch == nil || !ch.RestrictModels {
+		return false
+	}
+	return ch.BillingModelSource == BillingModelSourceUpstream
+}
+
+// ReplaceModelInBody 替换请求体中的 JSON model 字段（通用 gjson/sjson 实现）。
+func (s *OpenAIGatewayService) ReplaceModelInBody(body []byte, newModel string) []byte {
+	return ReplaceModelInBody(body, newModel)
+}
+
+func (s *OpenAIGatewayService) getCodexSnapshotThrottle() *AccountWriteThrottle {
+	if s != nil && s.CodexSnapshotThrottle != nil {
+		return s.CodexSnapshotThrottle
+	}
+	return defaultOpenAICodexSnapshotPersistThrottle
+}
+
+func (s *OpenAIGatewayService) billingDeps() *svc_entitlement.BillingDeps {
+	return &svc_entitlement.BillingDeps{
+		InternalAccountRepo:          s.InternalAccountRepo,
+		UserRepo:                     s.userRepo,
+		UserSubRepo:                  s.userSubRepo,
+		InternalBillingCacheService:  s.billingCacheService,
+		InternalDeferredService:      s.InternalDeferredService,
+		InternalBalanceNotifyService: s.balanceNotifyService,
+		UserPlatformQuotaRepo:        s.userPlatformQuotaRepo,
+	}
+}
+
+// CloseOpenAIWSPool 关闭 OpenAI WebSocket 连接池、后台 worker 和会话缓存清理 timer。
+// 应在应用优雅关闭时调用。
+func (s *OpenAIGatewayService) CloseOpenAIWSPool() {
+	if s == nil {
+		return
+	}
+	s.OpenaiCompatSessionResponses.Close()
+	s.OpenaiCompatAnthropicDigestSessions.Close()
+	if s.OpenaiWSPool != nil {
+		s.OpenaiWSPool.Close()
+	}
+}
+
+func (s *OpenAIGatewayService) InvalidateAgentIdentityWSConnections(accountID int64) {
+	if pool := s.GetOpenAIWSConnPool(); pool != nil {
+		pool.ClearAccount(accountID)
+	}
+}
+
+func (s *OpenAIGatewayService) logOpenAIWSModeBootstrap() {
+	if s == nil || s.Cfg == nil {
+		return
+	}
+	wsCfg := s.Cfg.Gateway.OpenAIWS
+	logOpenAIWSModeInfo(
+		"bootstrap enabled=%v oauth_enabled=%v apikey_enabled=%v force_http=%v responses_websockets_v2=%v responses_websockets=%v payload_log_sample_rate=%.3f event_flush_batch_size=%d event_flush_interval_ms=%d prewarm_cooldown_ms=%d retry_backoff_initial_ms=%d retry_backoff_max_ms=%d retry_jitter_ratio=%.3f retry_total_budget_ms=%d ws_read_limit_bytes=%d",
+		wsCfg.Enabled,
+		wsCfg.OAuthEnabled,
+		wsCfg.APIKeyEnabled,
+		wsCfg.ForceHTTP,
+		wsCfg.ResponsesWebsocketsV2,
+		wsCfg.ResponsesWebsockets,
+		wsCfg.PayloadLogSampleRate,
+		wsCfg.EventFlushBatchSize,
+		wsCfg.EventFlushIntervalMS,
+		wsCfg.PrewarmCooldownMS,
+		wsCfg.RetryBackoffInitialMS,
+		wsCfg.RetryBackoffMaxMS,
+		wsCfg.RetryJitterRatio,
+		wsCfg.RetryTotalBudgetMS,
+		svc_contracts.OpenAIWSMessageReadLimitBytes,
+	)
+}
+
+func (s *OpenAIGatewayService) GetCodexClientRestrictionDetector() CodexClientRestrictionDetector {
+	if s != nil && s.CodexDetector != nil {
+		return s.CodexDetector
+	}
+	var cfg *config.Config
+	if s != nil {
+		cfg = s.Cfg
+	}
+	return NewOpenAICodexClientRestrictionDetector(cfg)
+}
+
+func (s *OpenAIGatewayService) GetOpenAIWSProtocolResolver() OpenAIWSProtocolResolver {
+	if s != nil && s.OpenaiWSResolver != nil {
+		return s.OpenaiWSResolver
+	}
+	var cfg *config.Config
+	if s != nil {
+		cfg = s.Cfg
+	}
+	return NewOpenAIWSProtocolResolver(cfg)
+}
+
+func ClassifyOpenAIWSReconnectReason(err error) (string, bool) {
+	if err == nil {
+		return "", false
+	}
+	var fallbackErr *OpenAIWSFallbackError
+	if !errors.As(err, &fallbackErr) || fallbackErr == nil {
+		return "", false
+	}
+	reason := strings.TrimSpace(fallbackErr.Reason)
+	if reason == "" {
+		return "", false
+	}
+
+	baseReason := strings.TrimPrefix(reason, "prewarm_")
+
+	switch baseReason {
+	case "policy_violation",
+		"message_too_big",
+		"upgrade_required",
+		"ws_unsupported",
+		"auth_failed",
+		"invalid_encrypted_content",
+		"previous_response_not_found":
+		return reason, false
+	}
+
+	switch baseReason {
+	case "read_event",
+		"write_request",
+		"write",
+		"acquire_timeout",
+		"acquire_conn",
+		"conn_queue_full",
+		"dial_failed",
+		"upstream_5xx",
+		"event_error",
+		"error_event",
+		"upstream_error_event",
+		"ws_connection_limit_reached",
+		"missing_final_response":
+		return reason, true
+	default:
+		return reason, false
+	}
+}
+
+func ResolveOpenAIWSFallbackErrorResponse(err error) (statusCode int, errType string, clientMessage string, upstreamMessage string, ok bool) {
+	if err == nil {
+		return 0, "", "", "", false
+	}
+	var fallbackErr *OpenAIWSFallbackError
+	if !errors.As(err, &fallbackErr) || fallbackErr == nil {
+		return 0, "", "", "", false
+	}
+
+	reason := strings.TrimSpace(fallbackErr.Reason)
+	reason = strings.TrimPrefix(reason, "prewarm_")
+	if reason == "" {
+		return 0, "", "", "", false
+	}
+
+	var dialErr *OpenAIWSDialError
+	if fallbackErr.Err != nil && errors.As(fallbackErr.Err, &dialErr) && dialErr != nil {
+		if dialErr.StatusCode > 0 {
+			statusCode = dialErr.StatusCode
+		}
+		if dialErr.Err != nil {
+			upstreamMessage = svc_contracts.InternalSanitizeUpstreamErrorMessage(strings.TrimSpace(dialErr.Err.Error()))
+		}
+	}
+
+	switch reason {
+	case "invalid_encrypted_content":
+		if statusCode == 0 {
+			statusCode = http.StatusBadRequest
+		}
+		errType = "invalid_request_error"
+		if upstreamMessage == "" {
+			upstreamMessage = "encrypted content could not be verified"
+		}
+	case "previous_response_not_found":
+		if statusCode == 0 {
+			statusCode = http.StatusBadRequest
+		}
+		errType = "invalid_request_error"
+		if upstreamMessage == "" {
+			upstreamMessage = "previous response not found"
+		}
+	case "upgrade_required":
+		if statusCode == 0 {
+			statusCode = http.StatusUpgradeRequired
+		}
+	case "ws_unsupported":
+		if statusCode == 0 {
+			statusCode = http.StatusBadRequest
+		}
+	case "auth_failed":
+		if statusCode == 0 {
+			statusCode = http.StatusUnauthorized
+		}
+	case "upstream_rate_limited":
+		if statusCode == 0 {
+			statusCode = http.StatusTooManyRequests
+		}
+	default:
+		if statusCode == 0 {
+			return 0, "", "", "", false
+		}
+	}
+
+	if upstreamMessage == "" && fallbackErr.Err != nil {
+		upstreamMessage = svc_contracts.InternalSanitizeUpstreamErrorMessage(strings.TrimSpace(fallbackErr.Err.Error()))
+	}
+	if upstreamMessage == "" {
+		switch reason {
+		case "upgrade_required":
+			upstreamMessage = "upstream websocket upgrade required"
+		case "ws_unsupported":
+			upstreamMessage = "upstream websocket not supported"
+		case "auth_failed":
+			upstreamMessage = "upstream authentication failed"
+		case "upstream_rate_limited":
+			upstreamMessage = "upstream rate limit exceeded, please retry later"
+		default:
+			upstreamMessage = "Upstream request failed"
+		}
+	}
+
+	if errType == "" {
+		if statusCode == http.StatusTooManyRequests {
+			errType = "rate_limit_error"
+		} else {
+			errType = "upstream_error"
+		}
+	}
+	clientMessage = upstreamMessage
+	return statusCode, errType, clientMessage, upstreamMessage, true
+}
+
+func (s *OpenAIGatewayService) WriteOpenAIWSFallbackErrorResponse(c *gin.Context, account *svc_contracts.Account, wsErr error) bool {
+	if c == nil || c.Writer == nil || c.Writer.Written() {
+		return false
+	}
+	statusCode, errType, clientMessage, upstreamMessage, ok := ResolveOpenAIWSFallbackErrorResponse(wsErr)
+	if !ok {
+		return false
+	}
+	if strings.TrimSpace(clientMessage) == "" {
+		clientMessage = "Upstream request failed"
+	}
+	if strings.TrimSpace(upstreamMessage) == "" {
+		upstreamMessage = clientMessage
+	}
+
+	InternalSetOpsUpstreamError(c, statusCode, upstreamMessage, "")
+	if account != nil {
+		proxyID, proxyName := OpsUpstreamWSProxyAttribution(account)
+		AppendOpsUpstreamError(c, svc_contracts.OpsUpstreamErrorEvent{
+			ProxyID:            proxyID,
+			ProxyName:          proxyName,
+			Platform:           account.Platform,
+			AccountID:          account.ID,
+			AccountName:        account.Name,
+			UpstreamStatusCode: statusCode,
+			Kind:               "ws_error",
+			Message:            upstreamMessage,
+		})
+	}
+	c.JSON(statusCode, gin.H{
+		"error": gin.H{
+			"type":    errType,
+			"message": clientMessage,
+		},
+	})
+	return true
+}
+
+func (s *OpenAIGatewayService) OpenAIWSRetryBackoff(attempt int) time.Duration {
+	if attempt <= 0 {
+		return 0
+	}
+
+	initial := openAIWSRetryBackoffInitialDefault
+	maxBackoff := openAIWSRetryBackoffMaxDefault
+	jitterRatio := openAIWSRetryJitterRatioDefault
+	if s != nil && s.Cfg != nil {
+		wsCfg := s.Cfg.Gateway.OpenAIWS
+		if wsCfg.RetryBackoffInitialMS > 0 {
+			initial = time.Duration(wsCfg.RetryBackoffInitialMS) * time.Millisecond
+		}
+		if wsCfg.RetryBackoffMaxMS > 0 {
+			maxBackoff = time.Duration(wsCfg.RetryBackoffMaxMS) * time.Millisecond
+		}
+		if wsCfg.RetryJitterRatio >= 0 {
+			jitterRatio = wsCfg.RetryJitterRatio
+		}
+	}
+	if initial <= 0 {
+		return 0
+	}
+	if maxBackoff <= 0 {
+		maxBackoff = initial
+	}
+	if maxBackoff < initial {
+		maxBackoff = initial
+	}
+	if jitterRatio < 0 {
+		jitterRatio = 0
+	}
+	if jitterRatio > 1 {
+		jitterRatio = 1
+	}
+
+	shift := attempt - 1
+	if shift < 0 {
+		shift = 0
+	}
+	backoff := initial
+	if shift > 0 {
+		backoff = initial * time.Duration(1<<shift)
+	}
+	if backoff > maxBackoff {
+		backoff = maxBackoff
+	}
+	if jitterRatio <= 0 {
+		return backoff
+	}
+	jitter := time.Duration(float64(backoff) * jitterRatio)
+	if jitter <= 0 {
+		return backoff
+	}
+	delta := time.Duration(rand.Int63n(int64(jitter)*2+1)) - jitter
+	withJitter := backoff + delta
+	if withJitter < 0 {
+		return 0
+	}
+	return withJitter
+}
+
+func (s *OpenAIGatewayService) OpenAIWSRetryTotalBudget() time.Duration {
+	if s != nil && s.Cfg != nil {
+		ms := s.Cfg.Gateway.OpenAIWS.RetryTotalBudgetMS
+		if ms <= 0 {
+			return 0
+		}
+		return time.Duration(ms) * time.Millisecond
+	}
+	return 0
+}
+
+func (s *OpenAIGatewayService) RecordOpenAIWSRetryAttempt(backoff time.Duration) {
+	if s == nil {
+		return
+	}
+	s.openaiWSRetryMetrics.retryAttempts.Add(1)
+	if backoff > 0 {
+		s.openaiWSRetryMetrics.retryBackoffMs.Add(backoff.Milliseconds())
+	}
+}
+
+func (s *OpenAIGatewayService) RecordOpenAIWSRetryExhausted() {
+	if s == nil {
+		return
+	}
+	s.openaiWSRetryMetrics.retryExhausted.Add(1)
+}
+
+func (s *OpenAIGatewayService) RecordOpenAIWSNonRetryableFastFallback() {
+	if s == nil {
+		return
+	}
+	s.openaiWSRetryMetrics.nonRetryableFastFallback.Add(1)
+}
+
+func (s *OpenAIGatewayService) SnapshotOpenAIWSRetryMetrics() OpenAIWSRetryMetricsSnapshot {
+	if s == nil {
+		return OpenAIWSRetryMetricsSnapshot{}
+	}
+	return OpenAIWSRetryMetricsSnapshot{
+		RetryAttemptsTotal:            s.openaiWSRetryMetrics.retryAttempts.Load(),
+		RetryBackoffMsTotal:           s.openaiWSRetryMetrics.retryBackoffMs.Load(),
+		RetryExhaustedTotal:           s.openaiWSRetryMetrics.retryExhausted.Load(),
+		NonRetryableFastFallbackTotal: s.openaiWSRetryMetrics.nonRetryableFastFallback.Load(),
+	}
+}
+
+func SnapshotOpenAICompatibilityFallbackMetrics() OpenAICompatibilityFallbackMetricsSnapshot {
+	legacyReadFallbackTotal, legacyReadFallbackHit, legacyDualWriteTotal := OpenAIStickyCompatStats()
+	isMaxTokensOneHaiku, thinkingEnabled, prefetchedStickyAccount, prefetchedStickyGroup, singleAccountRetry, accountSwitchCount := RequestMetadataFallbackStats()
+
+	readHitRate := float64(0)
+	if legacyReadFallbackTotal > 0 {
+		readHitRate = float64(legacyReadFallbackHit) / float64(legacyReadFallbackTotal)
+	}
+	metadataFallbackTotal := isMaxTokensOneHaiku + thinkingEnabled + prefetchedStickyAccount + prefetchedStickyGroup + singleAccountRetry + accountSwitchCount
+
+	return OpenAICompatibilityFallbackMetricsSnapshot{
+		SessionHashLegacyReadFallbackTotal: legacyReadFallbackTotal,
+		SessionHashLegacyReadFallbackHit:   legacyReadFallbackHit,
+		SessionHashLegacyDualWriteTotal:    legacyDualWriteTotal,
+		SessionHashLegacyReadHitRate:       readHitRate,
+
+		MetadataLegacyFallbackIsMaxTokensOneHaikuTotal: isMaxTokensOneHaiku,
+		MetadataLegacyFallbackThinkingEnabledTotal:     thinkingEnabled,
+		MetadataLegacyFallbackPrefetchedStickyAccount:  prefetchedStickyAccount,
+		MetadataLegacyFallbackPrefetchedStickyGroup:    prefetchedStickyGroup,
+		MetadataLegacyFallbackSingleAccountRetryTotal:  singleAccountRetry,
+		MetadataLegacyFallbackAccountSwitchCountTotal:  accountSwitchCount,
+		MetadataLegacyFallbackTotal:                    metadataFallbackTotal,
+	}
+}
+
+func (s *OpenAIGatewayService) DetectCodexClientRestriction(c *gin.Context, account *svc_contracts.Account, body []byte) CodexClientRestrictionDetectionResult {
+	// 安全默认：即便缺 settingService（仅测试/误配可达）也保持指纹门为默认种子，
+	// 避免零值 policy（nil 信号）让指纹门失败开放。有 settingService 时整体覆盖为全局策略。
+	policy := svc_contracts.CodexRestrictionPolicy{EngineFingerprintSignals: openai.DefaultEngineFingerprintSignals}
+	if account != nil && account.IsCodexCLIOnlyEnabled() && s != nil && s.InternalSettingService != nil {
+		ctx := context.Background()
+		if c != nil && c.Request != nil {
+			ctx = c.Request.Context()
+		}
+		policy = s.InternalSettingService.GetCodexRestrictionPolicy(ctx)
+	}
+	return s.GetCodexClientRestrictionDetector().Detect(c, account, policy, body)
+}
+
+func GetAPIKeyIDFromContext(c *gin.Context) int64 {
+	if c == nil {
+		return 0
+	}
+	v, exists := c.Get("api_key")
+	if !exists {
+		return 0
+	}
+	apiKey, ok := v.(*svc_contracts.APIKey)
+	if !ok || apiKey == nil {
+		return 0
+	}
+	return apiKey.ID
+}
+
+// isolateOpenAISessionID 将 apiKeyID 混入 session 标识符，
+// 确保不同 API Key 的用户即使使用相同的原始 session_id/conversation_id，
+// 到达上游的标识符也不同，防止跨用户会话碰撞。
+func IsolateOpenAISessionID(apiKeyID int64, raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	h := xxhash.New()
+	_, _ = fmt.Fprintf(h, "k%d:", apiKeyID)
+	_, _ = h.WriteString(raw)
+	return fmt.Sprintf("%016x", h.Sum64())
+}
+
+func LogCodexCLIOnlyDetection(ctx context.Context, c *gin.Context, account *svc_contracts.Account, apiKeyID int64, result CodexClientRestrictionDetectionResult, body []byte) {
+	if !result.Enabled {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	accountID := int64(0)
+	if account != nil {
+		accountID = account.ID
+	}
+	fields := []zap.Field{
+		zap.String("component", "service.openai_gateway"),
+		zap.Int64("account_id", accountID),
+		zap.Bool("codex_cli_only_enabled", result.Enabled),
+		zap.Bool("codex_official_client_match", result.Matched),
+		zap.String("reject_reason", result.Reason),
+	}
+	if apiKeyID > 0 {
+		fields = append(fields, zap.Int64("api_key_id", apiKeyID))
+	}
+	if !result.Matched {
+		fields = appendCodexCLIOnlyRejectedRequestFields(fields, c, body)
+	}
+	log := logger.FromContext(ctx).With(fields...)
+	if result.Matched {
+		log.Info("OpenAI codex_cli_only 放行请求")
+		return
+	}
+	log.Warn("OpenAI codex_cli_only 拒绝非官方客户端请求")
+}
+
+func appendCodexCLIOnlyRejectedRequestFields(fields []zap.Field, c *gin.Context, body []byte) []zap.Field {
+	if c == nil || c.Request == nil {
+		return fields
+	}
+
+	req := c.Request
+	requestModel, requestStream, promptCacheKey := ExtractOpenAIRequestMetaFromBody(body)
+	fields = append(fields,
+		zap.String("request_method", strings.TrimSpace(req.Method)),
+		zap.String("request_path", strings.TrimSpace(req.URL.Path)),
+		zap.String("request_query", strings.TrimSpace(req.URL.RawQuery)),
+		zap.String("request_host", strings.TrimSpace(req.Host)),
+		zap.String("request_client_ip", strings.TrimSpace(ip.GetClientIP(c))),
+		zap.String("request_remote_addr", strings.TrimSpace(req.RemoteAddr)),
+		zap.String("request_user_agent", strings.TrimSpace(req.Header.Get("User-Agent"))),
+		zap.String("request_content_type", strings.TrimSpace(req.Header.Get("Content-Type"))),
+		zap.Int64("request_content_length", req.ContentLength),
+		zap.Bool("request_stream", requestStream),
+	)
+	if requestModel != "" {
+		fields = append(fields, zap.String("request_model", requestModel))
+	}
+	if promptCacheKey != "" {
+		fields = append(fields, zap.String("request_prompt_cache_key_sha256", HashSensitiveValueForLog(promptCacheKey)))
+	}
+
+	if headers := snapshotCodexCLIOnlyHeaders(req.Header); len(headers) > 0 {
+		fields = append(fields, zap.Any("request_headers", headers))
+	}
+	fields = append(fields, zap.Int("request_body_size", len(body)))
+	return fields
+}
+
+func snapshotCodexCLIOnlyHeaders(header http.Header) map[string]string {
+	if len(header) == 0 {
+		return nil
+	}
+	result := make(map[string]string, len(codexCLIOnlyDebugHeaderWhitelist))
+	for _, key := range codexCLIOnlyDebugHeaderWhitelist {
+		value := strings.TrimSpace(header.Get(key))
+		if value == "" {
+			continue
+		}
+		result[strings.ToLower(key)] = svc_contracts.TruncateString(value, codexCLIOnlyHeaderValueMaxBytes)
+	}
+	return result
+}
+
+func HashSensitiveValueForLog(raw string) string {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:8])
+}
+
+// GetAccessToken gets the access token for an OpenAI account
+func (s *OpenAIGatewayService) GetAccessToken(ctx context.Context, account *svc_contracts.Account) (string, string, error) {
+	if account.IsShadow() {
+		credAccount, err := svc_contracts.ResolveCredentialAccount(ctx, s.InternalAccountRepo, account)
+		if err != nil {
+			return "", "", err
+		}
+		account = credAccount
+	}
+	switch account.Type {
+	case svc_contracts.AccountTypeOAuth:
+		if account.IsOpenAIAgentIdentity() {
+			return "", OpenAIAuthModeAgentIdentity, nil
+		}
+		if account.Platform == svc_contracts.PlatformGrok {
+			if s.InternalGrokTokenProvider != nil {
+				accessToken, err := s.InternalGrokTokenProvider.GetAccessToken(ctx, account)
+				if err != nil {
+					return "", "", err
+				}
+				return accessToken, "oauth", nil
+			}
+			accessToken := account.GetGrokAccessToken()
+			if accessToken == "" {
+				return "", "", errors.New("access_token not found in credentials")
+			}
+			return accessToken, "oauth", nil
+		}
+		// 使用 TokenProvider 获取缓存的 token
+		if s.InternalOpenAITokenProvider != nil {
+			accessToken, err := s.InternalOpenAITokenProvider.GetAccessToken(ctx, account)
+			if err != nil {
+				return "", "", err
+			}
+			return accessToken, "oauth", nil
+		}
+		// 降级：TokenProvider 未配置时直接从账号读取
+		accessToken := account.GetOpenAIAccessToken()
+		if accessToken == "" {
+			return "", "", errors.New("access_token not found in credentials")
+		}
+		return accessToken, "oauth", nil
+	case svc_contracts.AccountTypeSetupToken:
+		if !account.IsOpenAIOAuthLike() {
+			return "", "", fmt.Errorf("unsupported account type: %s", account.Type)
+		}
+		// OpenAI setup tokens are inference-only bearer credentials. They use the
+		// Codex OAuth forwarding protocol but have no refresh-token lifecycle.
+		accessToken := account.GetOpenAIAccessToken()
+		if accessToken == "" {
+			return "", "", errors.New("access_token not found in credentials")
+		}
+		return accessToken, "oauth", nil
+	case svc_contracts.AccountTypeAPIKey:
+		if account.Platform == svc_contracts.PlatformGrok {
+			apiKey := strings.TrimSpace(account.GetCredential("api_key"))
+			if apiKey == "" {
+				return "", "", errors.New("api_key not found in credentials")
+			}
+			return apiKey, "apikey", nil
+		}
+		apiKey := strings.TrimSpace(account.GetOpenAIProtocolAPIKey())
+		if apiKey == "" {
+			return "", "", errors.New("api_key not found in credentials")
+		}
+		return apiKey, "apikey", nil
+	default:
+		return "", "", fmt.Errorf("unsupported account type: %s", account.Type)
+	}
+}
