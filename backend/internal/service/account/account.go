@@ -21,6 +21,7 @@ import (
 )
 
 type Account struct {
+	OwnerUserID             *int64
 	ID                      int64
 	Name                    string
 	Notes                   *string
@@ -168,7 +169,9 @@ func (a *Account) IsSyntheticUITest() bool {
 // - 允许 0，表示该账号计费为 0
 // - 负数属于非法数据，出于安全考虑按 1.0 处理
 func (a *Account) BillingRateMultiplier() float64 {
-
+	if a != nil && a.OwnerUserID != nil {
+		return 1
+	}
 	if a == nil || a.RateMultiplier == nil {
 		return 1.0
 	}
@@ -962,6 +965,9 @@ func ResolveRequestedModelInMapping(mapping map[string]string, requestedModel st
 // （isDeepseekServableModel）——未知模型名透传上游只会得到 404/400，并误触发
 // per-(账号,模型) 30 分钟冷却；带 [1m] 上下文后缀的写法先归一化再比对。
 func (a *Account) IsModelSupported(requestedModel string) bool {
+	if !a.AllowsResourceModel(requestedModel) {
+		return false
+	}
 	return SupportsOpenAIRequestModel(a, requestedModel, false)
 }
 

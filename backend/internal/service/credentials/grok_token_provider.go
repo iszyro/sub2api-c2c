@@ -73,7 +73,7 @@ func (p *GrokTokenProvider) GetAccessToken(ctx context.Context, account *svc_con
 		return "", withGrokCredentialFailureSnapshot(svc_contracts.ErrGrokOAuthRefreshTokenMissing, account)
 	}
 	cacheKey := GrokTokenCacheKey(account)
-	if p.tokenCache != nil {
+	if p.tokenCache != nil && account.OwnerUserID == nil {
 		if token, err := p.tokenCache.GetAccessToken(ctx, cacheKey); err == nil {
 			cachedToken := strings.TrimSpace(token)
 			if cachedToken != "" && accountAccessToken != "" && cachedToken == accountAccessToken &&
@@ -123,7 +123,7 @@ func (p *GrokTokenProvider) GetAccessToken(ctx context.Context, account *svc_con
 		return "", withGrokCredentialFailureSnapshot(svc_contracts.ErrGrokOAuthAccessTokenExpired, account)
 	}
 
-	if p.tokenCache != nil {
+	if p.tokenCache != nil && account.OwnerUserID == nil {
 		latestAccount, isStale := CheckTokenVersion(ctx, account, p.accountRepo)
 		if isStale && latestAccount != nil {
 			if eligibilityErr := grokOAuthRequestAccountEligibilityError(latestAccount); eligibilityErr != nil {
@@ -245,7 +245,7 @@ func (p *GrokTokenProvider) waitForRefreshedToken(ctx context.Context, account *
 
 	for {
 		cachedToken := ""
-		if p.tokenCache != nil {
+		if p.tokenCache != nil && account.OwnerUserID == nil {
 			if token, err := p.tokenCache.GetAccessToken(waitCtx, cacheKey); err == nil {
 				cachedToken = strings.TrimSpace(token)
 			}

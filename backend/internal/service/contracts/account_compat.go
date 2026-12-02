@@ -281,3 +281,6 @@ func NormalizeVideoModelPrices(in map[string]map[string]float64) map[string]map[
 func ResolveAccountExtraNumber(extra map[string]any, keys ...string) (float64, bool) {
 	return accountdomain.ResolveAccountExtraNumber(extra, keys...)
 }
+
+type AccountGroup = accountdomain.AccountGroup
+type AccountDuplicateRepository = accountdomain.AccountDuplicateRepository

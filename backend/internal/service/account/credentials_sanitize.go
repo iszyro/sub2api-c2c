@@ -19,3 +19,6 @@ func SanitizeStoredCredentials(platform string, creds map[string]any) map[string
 	}
 	return creds
 }
+
+const PrivateResourceCredentialsKey = "private_credentials_ciphertext"
+const PrivateResourceStoredCredentialsKey = "__private_resource_stored"

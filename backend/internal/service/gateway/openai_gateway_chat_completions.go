@@ -62,7 +62,9 @@ func (s *OpenAIGatewayService) ForwardAsChatCompletions(
 	promptCacheKey string,
 	defaultMappedModel string,
 ) (*OpenAIForwardResult, error) {
-
+	if err := RevalidatePrivateResource(ctx, s.InternalAccountRepo, account); err != nil {
+		return nil, err
+	}
 	return s.forwardAsChatCompletions(ctx, c, account, body, promptCacheKey, defaultMappedModel, false)
 }
 

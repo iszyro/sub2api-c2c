@@ -47,6 +47,10 @@ const NotificationEmailEventNotificationEmailVerifyCode = svc_identity.Notificat
 
 const OIDCConnectSyntheticEmailDomain = svc_identity.OIDCConnectSyntheticEmailDomain
 
+const PrivateResourceCredentialsKey = svc_identity.PrivateResourceCredentialsKey
+
+const PrivateResourceStoredCredentialsKey = svc_identity.PrivateResourceStoredCredentialsKey
+
 const StatusAPIKeyActive = svc_identity.StatusAPIKeyActive
 
 const StatusAPIKeyDisabled = svc_identity.StatusAPIKeyDisabled
@@ -59,6 +63,14 @@ const StepUpGrantTTL = svc_identity.StepUpGrantTTL
 
 const WeChatConnectSyntheticEmailDomain = svc_identity.WeChatConnectSyntheticEmailDomain
 
+func DecodePrivateResourceCredentials(encryptor svc_contracts.SecretEncryptor, stored map[string]any) (map[string]any, error) {
+	return svc_identity.DecodePrivateResourceCredentials(encryptor, stored)
+}
+
+func EncodePrivateResourceCredentials(encryptor svc_contracts.SecretEncryptor, credentials map[string]any) (map[string]any, error) {
+	return svc_identity.EncodePrivateResourceCredentials(encryptor, credentials)
+}
+
 func IsRealUserMessage(parsed *svc_contracts.ParsedRequest) bool {
 	return svc_identity.IsRealUserMessage(parsed)
 }
@@ -69,6 +81,10 @@ func IsRegistrationEmailSuffixAllowed(email string, whitelist []string) bool {
 
 func IsRegistrationEmailSuffixLimited(email string, whitelist []string) bool {
 	return svc_identity.IsRegistrationEmailSuffixLimited(email, whitelist)
+}
+
+func MarshalExpectedAccountCredentials(credentials map[string]any) ([]byte, error) {
+	return svc_identity.MarshalExpectedAccountCredentials(credentials)
 }
 
 func MaskEmail(email string) string { return svc_identity.MaskEmail(email) }
@@ -128,6 +144,10 @@ func NewPasskeyService(
 	return svc_identity.NewPasskeyService(cfg, repo, sessions, userRepo)
 }
 
+func NewResourceService(accounts svc_contracts.AccountRepository, encryptor svc_contracts.SecretEncryptor, cfg *config.Config) *svc_identity.ResourceService {
+	return svc_identity.NewResourceService(accounts, encryptor, cfg)
+}
+
 func NewTencentCaptchaService(settingService *svc_settings.SettingService, verifier svc_identity.TencentCaptchaVerifier) *svc_identity.TencentCaptchaService {
 	return svc_identity.NewTencentCaptchaService(settingService, verifier)
 }
@@ -174,6 +194,10 @@ func NotifyAuthCacheSubscriptionReady(ctx context.Context) {
 	svc_identity.NotifyAuthCacheSubscriptionReady(ctx)
 }
 
+func PrivateResourceCandidates(ctx context.Context, platforms []string) ([]svc_contracts.Account, bool) {
+	return svc_identity.PrivateResourceCandidates(ctx, platforms)
+}
+
 func ProvideAuthCacheInvalidationWorker(repo svc_identity.AuthCacheInvalidationOutboxRepository, cache svc_identity.APIKeyCache, apiKeyService *svc_identity.APIKeyService) *svc_identity.AuthCacheInvalidationWorker {
 	return svc_identity.ProvideAuthCacheInvalidationWorker(repo, cache, apiKeyService)
 }
@@ -181,6 +205,8 @@ func ProvideAuthCacheInvalidationWorker(repo svc_identity.AuthCacheInvalidationO
 func RegistrationEmailDomain(email string) string { return svc_identity.RegistrationEmailDomain(email) }
 
 func RegistrationEmailSuffix(email string) string { return svc_identity.RegistrationEmailSuffix(email) }
+
+func ResourcePlatforms() []svc_identity.ResourcePlatform { return svc_identity.ResourcePlatforms() }
 
 func SessionBindingFromContext(ctx context.Context) *svc_contracts.SessionBinding {
 	return svc_identity.SessionBindingFromContext(ctx)
@@ -190,6 +216,10 @@ func ValidateUserAvatar(raw string) error { return svc_identity.ValidateUserAvat
 
 func WithResolvedTargetPlatform(ctx context.Context, platform string) context.Context {
 	return svc_identity.WithResolvedTargetPlatform(ctx, platform)
+}
+
+func WithResourceScope(ctx context.Context, scope svc_contracts.ResourceScope) context.Context {
+	return svc_identity.WithResourceScope(ctx, scope)
 }
 
 type APIKeyAuthCacheEntry = svc_identity.APIKeyAuthCacheEntry
@@ -276,6 +306,10 @@ type PendingIdentityAdoptionDecisionInput = svc_identity.PendingIdentityAdoption
 
 type PendingOAuthBindLoginSession = svc_identity.PendingOAuthBindLoginSession
 
+type PrivateResourceOAuthRepository = svc_identity.PrivateResourceOAuthRepository
+
+type PrivateResourceRepository = svc_identity.PrivateResourceRepository
+
 type QueueLockResult = svc_identity.QueueLockResult
 
 type RateLimitCacheInvalidator = svc_identity.RateLimitCacheInvalidator
@@ -285,6 +319,12 @@ type RefreshTokenCache = svc_identity.RefreshTokenCache
 type RefreshTokenData = svc_identity.RefreshTokenData
 
 type RegistrationEmailDomainRepository = svc_identity.RegistrationEmailDomainRepository
+
+type ResourceCreateInput = svc_identity.ResourceCreateInput
+
+type ResourcePlatform = svc_identity.ResourcePlatform
+
+type ResourceService = svc_identity.ResourceService
 
 type SendVerifyCodeResult = svc_identity.SendVerifyCodeResult
 

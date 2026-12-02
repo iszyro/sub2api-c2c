@@ -1324,7 +1324,7 @@ func mixedListingModelAllowed(groupPlatform, model string) bool {
 
 func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64, platform string) []string {
 	cacheKey := ModelsListCacheKey(groupID, platform)
-	if s.ModelsListCache != nil {
+	if s.ModelsListCache != nil && !IsPrivateResourceRequest(ctx) {
 		if cached, found := s.ModelsListCache.Get(cacheKey); found {
 			if models, ok := cached.([]string); ok {
 				svc_contracts.ModelsListCacheHitTotal.Add(1)
@@ -1376,6 +1376,9 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 
 		mapping := acc.GetModelMapping()
 		for model := range mapping {
+			if !acc.AllowsResourceModel(model) {
+				continue
+			}
 			// Accounts pulled in through mixed scheduling only contribute the
 			// models that belong to the listing platform (e.g. an antigravity
 			// account's claude-* mappings must not surface on a gemini group).
@@ -1395,7 +1398,7 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 		}
 	}
 	if !hasAnyMapping {
-		if s.ModelsListCache != nil {
+		if s.ModelsListCache != nil && !IsPrivateResourceRequest(ctx) {
 			s.ModelsListCache.Set(cacheKey, []string(nil), s.ModelsListCacheTTL)
 			svc_contracts.ModelsListCacheStoreTotal.Add(1)
 		}
@@ -1412,6 +1415,18 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 	if platform == svc_contracts.PlatformOpenAI {
 		models = supplementUnmappedOpenAIModels(accounts, models)
 		models = filterRetiredOpenAIModelIDs(accounts, models)
+		if IsPrivateResourceRequest(ctx) {
+			filtered := make([]string, 0, len(models))
+			for _, model := range models {
+				for j := range accounts {
+					if accounts[j].AllowsResourceModel(model) {
+						filtered = append(filtered, model)
+						break
+					}
+				}
+			}
+			models = filtered
+		}
 		// nil means "use defaults" to listing callers; an empty filtered catalog
 		// must remain authoritative instead of resurrecting retired defaults.
 		if len(models) == 0 {
@@ -1419,7 +1434,7 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 		}
 	}
 
-	if s.ModelsListCache != nil {
+	if s.ModelsListCache != nil && !IsPrivateResourceRequest(ctx) {
 		s.ModelsListCache.Set(cacheKey, cloneStringSlice(models), s.ModelsListCacheTTL)
 		svc_contracts.ModelsListCacheStoreTotal.Add(1)
 	}

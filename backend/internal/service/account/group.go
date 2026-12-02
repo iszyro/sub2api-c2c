@@ -16,6 +16,7 @@ type GroupCodexModelsManifestConfig = domain.GroupCodexModelsManifestConfig
 type ReasoningEffortMapping = domain.ReasoningEffortMapping
 
 type Group struct {
+	OwnerUserID    *int64
 	ID             int64
 	Name           string
 	Description    string
@@ -463,4 +464,8 @@ func (g *Group) GetSearchPricePer1k() *float64 {
 		return nil
 	}
 	return g.SearchPricePer1k
+}
+
+func (g *Group) IsFreeUserOwned(userID int64) bool {
+	return g != nil && g.OwnerUserID != nil && *g.OwnerUserID == userID && g.RateMultiplier == 0 && !g.IsSubscriptionType()
 }

@@ -2616,6 +2616,9 @@ func summarizeSelectionFailureStats(stats SelectionFailureStats) string {
 // isModelSupportedByAccountWithContext 根据账户平台检查模型支持（带 context）
 // 对于 Antigravity 平台，会先获取映射后的最终模型名（包括 thinking 后缀）再检查支持
 func (s *GatewayService) IsModelSupportedByAccountWithContext(ctx context.Context, account *svc_contracts.Account, requestedModel string) bool {
+	if !account.AllowsResourceModel(requestedModel) {
+		return false
+	}
 	if source, ok := svc_contracts.CompositeRouteSourceFromContext(ctx); ok && source == svc_contracts.CompositeRouteSourceAccount {
 		if publicModel, modelOK := svc_contracts.RequestedPublicModelFromContext(ctx); modelOK && !svc_contracts.ExplicitModelMappingClaims(*account, publicModel) {
 			return false
@@ -2645,6 +2648,9 @@ func (s *GatewayService) IsModelSupportedByAccountWithContext(ctx context.Contex
 
 // isModelSupportedByAccount 根据账户平台检查模型支持（无 context，用于非 Antigravity 平台）
 func (s *GatewayService) IsModelSupportedByAccount(account *svc_contracts.Account, requestedModel string) bool {
+	if !account.AllowsResourceModel(requestedModel) {
+		return false
+	}
 	if account.Platform == svc_contracts.PlatformAntigravity {
 		if strings.TrimSpace(requestedModel) == "" {
 			return true

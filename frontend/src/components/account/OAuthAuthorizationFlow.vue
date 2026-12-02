@@ -908,6 +908,7 @@ interface Props {
   sessionId?: string
   loading?: boolean
   error?: string
+  preserveCallbackUrl?: boolean
   showHelp?: boolean
   showProxyWarning?: boolean
   allowMultiple?: boolean
@@ -1132,6 +1133,8 @@ watch(inputMethod, (newVal) => {
 // Auto-extract code from callback URL (OpenAI/Gemini/Antigravity/Grok)
 // e.g., http://localhost:8085/callback?code=xxx...&state=...
 watch(authCodeInput, (newVal) => {
+  // Private connections submit the callback intact for server-side state validation.
+  if (props.preserveCallbackUrl) return
   if (props.platform !== 'openai' && props.platform !== 'gemini' && props.platform !== 'antigravity' && props.platform !== 'grok') return
 
   const trimmed = newVal.trim()

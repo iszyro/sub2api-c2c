@@ -1023,6 +1023,11 @@ func (c *schedulerCache) writeAccountIDs(ctx context.Context, accounts []service
 	}
 
 	for _, account := range accounts {
+		// Private credentials must never enter shared Redis records, even when
+		// a rate-limit update supplies a decrypted request-scoped account.
+		if account.OwnerUserID != nil {
+			continue
+		}
 		fullPayload, metaPayload, err := marshalSchedulerCacheAccount(account)
 		if err != nil {
 			slog.Warn("scheduler cache skips account with unencodable payload",
@@ -1156,6 +1161,7 @@ func (c *schedulerCache) mgetChunked(ctx context.Context, keys []string) ([]any,
 
 func buildSchedulerMetadataAccount(account service.Account) service.Account {
 	return service.Account{
+		OwnerUserID:             account.OwnerUserID,
 		ID:                      account.ID,
 		Name:                    account.Name,
 		Platform:                account.Platform,

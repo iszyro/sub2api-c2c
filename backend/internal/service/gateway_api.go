@@ -301,6 +301,10 @@ const WindowCostSchedulable = svc_gateway.WindowCostSchedulable
 
 const WindowCostStickyOnly = svc_gateway.WindowCostStickyOnly
 
+func AccountAllowedInResourceScope(ctx context.Context, a *svc_contracts.Account) bool {
+	return svc_gateway.AccountAllowedInResourceScope(ctx, a)
+}
+
 func AdjustBedrockModelRegionPrefix(modelID, region string) string {
 	return svc_gateway.AdjustBedrockModelRegionPrefix(modelID, region)
 }
@@ -702,6 +706,10 @@ func IsOpenAISilentRefusalErrorBody(body []byte) bool {
 
 func IsOpenAIWSSessionPreemptedError(err error) bool {
 	return svc_gateway.IsOpenAIWSSessionPreemptedError(err)
+}
+
+func IsPrivateResourceRequest(ctx context.Context) bool {
+	return svc_gateway.IsPrivateResourceRequest(ctx)
 }
 
 func IsReasoningEffortPolicyDenied(err error) bool {
@@ -1185,6 +1193,14 @@ func ResolvedTargetPlatformFromContext(ctx context.Context) (string, bool) {
 
 func ResolvedUpstreamModelFromContext(ctx context.Context) (string, bool) {
 	return svc_gateway.ResolvedUpstreamModelFromContext(ctx)
+}
+
+func ResourceScopeFromContext(ctx context.Context) (svc_contracts.ResourceScope, bool) {
+	return svc_gateway.ResourceScopeFromContext(ctx)
+}
+
+func RevalidatePrivateResource(ctx context.Context, repo svc_contracts.AccountRepository, account *svc_contracts.Account) error {
+	return svc_gateway.RevalidatePrivateResource(ctx, repo, account)
 }
 
 func RewriteGeminiCachedContentReference(body []byte, ref *svc_gateway.GeminiCachedContentReference, upstreamName string) ([]byte, error) {

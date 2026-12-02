@@ -29,7 +29,9 @@ func (s *GeminiMessagesCompatService) ForwardAsChatCompletions(
 	account *svc_contracts.Account,
 	body []byte,
 ) (*ForwardResult, error) {
-
+	if err := RevalidatePrivateResource(ctx, s.InternalAccountRepo, account); err != nil {
+		return nil, err
+	}
 	startTime := time.Now()
 
 	var ccReq apicompat.ChatCompletionsRequest

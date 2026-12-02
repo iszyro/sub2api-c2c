@@ -1415,6 +1415,8 @@ type ReplaceUserGroupResult = svc_contracts.ReplaceUserGroupResult
 
 type RequestType = svc_contracts.RequestType
 
+type ResourceScope = svc_contracts.ResourceScope
+
 type SchedulerCache = svc_contracts.SchedulerCache
 
 type SchedulerSnapshotService = svc_contracts.SchedulerSnapshotService
@@ -1642,6 +1644,14 @@ var ErrRefreshTokenInvalid = svc_contracts.ErrRefreshTokenInvalid
 var ErrRefreshTokenReused = svc_contracts.ErrRefreshTokenReused
 
 var ErrRegDisabled = svc_contracts.ErrRegDisabled
+
+var ErrResourceInvalid = svc_contracts.ErrResourceInvalid
+
+var ErrResourceNotFound = svc_contracts.ErrResourceNotFound
+
+var ErrResourceUnavailable = svc_contracts.ErrResourceUnavailable
+
+var ErrResourceVerification = svc_contracts.ErrResourceVerification
 
 var ErrServiceUnavailable = svc_contracts.ErrServiceUnavailable
 

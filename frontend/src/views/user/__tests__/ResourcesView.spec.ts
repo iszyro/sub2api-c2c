@@ -1,0 +1,215 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import ResourcesView from '../ResourcesView.vue'
+import OAuthAuthorizationFlow from '@/components/account/OAuthAuthorizationFlow.vue'
+
+const api = vi.hoisted(() => ({ platforms: vi.fn(), startOAuth: vi.fn(), completeOAuth: vi.fn(), list: vi.fn(), create: vi.fn(), verify: vi.fn(), setState: vi.fn(), remove: vi.fn(), groups: vi.fn(), createGroup: vi.fn(), assignGroup: vi.fn() }))
+vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copied: false, copyToClipboard: vi.fn() }) }))
+vi.mock('@/api/admin/accounts', () => ({ accountsAPI: {} }))
+vi.mock('@/api/admin', () => ({ adminAPI: { grok: { getCapabilities: vi.fn() } } }))
+vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn(), showSuccess: vi.fn() }) }))
+vi.mock('@/api/resources', () => ({ resourceAPI: api }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('@/components/layout/AppLayout.vue', () => ({ default: { template: '<main><slot /></main>' } }))
+
+const resource = { id: 42, name: 'My OpenAI', platform: 'openai', type: 'apikey', source: 'user', status: 'active', group_ids: [11], last_used_at: null }
+function render() {
+  return mount(ResourcesView, { global: { stubs: { BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' }, RouterLink: { template: '<a><slot /></a>' } } } })
+}
+describe('private resources', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.platforms.mockResolvedValue([
+      { id: 'openai', display_name: 'OpenAI', gateway: 'openai', types: ['apikey', 'oauth'], modes: [], default_mode: '', oauth: true },
+      { id: 'deepseek', display_name: 'DeepSeek', gateway: 'openai', types: ['apikey'], modes: ['payg'], default_mode: 'payg', oauth: false },
+      { id: 'gemini', display_name: 'Gemini', gateway: 'gemini', types: ['apikey', 'oauth', 'service_account'], modes: [], default_mode: '', oauth: true },
+    ])
+    api.startOAuth.mockResolvedValue({ session_id: 'user-bound-session', auth_url: 'https://auth.example/authorize' })
+    api.completeOAuth.mockResolvedValue(resource)
+    api.list.mockResolvedValue([resource])
+    api.create.mockResolvedValue(resource)
+    api.groups.mockResolvedValue([
+      { id: 11, name: 'My OpenAI group', platform: 'openai', owner_user_id: 7 },
+      { id: 12, name: 'My DeepSeek group', platform: 'deepseek', owner_user_id: 7 },
+      { id: 13, name: 'My Gemini group', platform: 'gemini', owner_user_id: 7 },
+      { id: 14, name: 'Other OpenAI group', platform: 'openai', owner_user_id: 7 },
+    ])
+    api.createGroup.mockResolvedValue({ id: 15, name: 'New OpenAI group', platform: 'openai', owner_user_id: 7 })
+    api.assignGroup.mockResolvedValue(undefined)
+  })
+  it('connects a resource and clears the upstream credential input', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="connect-resource"]').trigger('click')
+    await wrapper.find('input[maxlength="100"]').setValue('My OpenAI')
+    await wrapper.find('input[type="password"]').setValue('sk-private-secret')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(api.create).toHaveBeenCalledWith('My OpenAI', 'sk-private-secret', expect.objectContaining({ platform: 'openai', type: 'apikey', group_id: 11 }))
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('sk-private-secret')
+  })
+  it('uses unified key management and pauses the resource', async () => {
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain('resources.useGroupKey')
+    expect(wrapper.text()).not.toContain('resources.createKey')
+    const pauseButton = wrapper.findAll('button').find(button => button.text() === 'resources.pause')!
+    await pauseButton.trigger('click')
+    await flushPromises()
+    expect(api.setState).toHaveBeenCalledWith(42, 'paused')
+  })
+  it('does not offer invocation controls for revoked resources', async () => {
+    api.list.mockResolvedValue([{ ...resource, status: 'revoked' }])
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.text()).toContain('resources.revoked')
+    expect(wrapper.text()).not.toContain('resources.createKey')
+    expect(wrapper.text()).not.toContain('resources.resume')
+  })
+  it('uses the shared provider catalog and sends DeepSeek mode and protocol', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="connect-resource"]').trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === 'DeepSeek')!.trigger('click')
+    await flushPromises()
+    await wrapper.find('input[maxlength="100"]').setValue('My DeepSeek')
+    await wrapper.find('input[type="password"]').setValue('deepseek-secret')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(api.create).toHaveBeenCalledWith('My DeepSeek', 'deepseek-secret', expect.objectContaining({ platform: 'deepseek', type: 'apikey', account_mode: 'payg' }))
+  })
+  it('completes browser OAuth without exposing upstream tokens', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="connect-resource"]').trigger('click')
+    await wrapper.find('input[maxlength="100"]').setValue('My subscription')
+    await wrapper.get('[data-testid="resource-auth-type"]').setValue('oauth')
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    wrapper.getComponent(OAuthAuthorizationFlow).vm.$emit('generate-url')
+    await flushPromises()
+    expect(api.startOAuth).toHaveBeenCalledWith(expect.objectContaining({ name: 'My subscription', platform: 'openai' }))
+    await wrapper.getComponent(OAuthAuthorizationFlow).get('textarea').setValue('https://localhost/callback?code=one-time-code&state=state')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(api.completeOAuth).toHaveBeenCalledWith('user-bound-session', 'https://localhost/callback?code=one-time-code&state=state')
+    expect(wrapper.text()).not.toContain('one-time-code')
+    expect(api.create).not.toHaveBeenCalled()
+  })
+  it('clears credentials and pending authorization when switching provider', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="connect-resource"]').trigger('click')
+    await wrapper.find('input[type="password"]').setValue('old-provider-secret')
+    await wrapper.findAll('button').find(button => button.text() === 'DeepSeek')!.trigger('click')
+    await flushPromises()
+    expect((wrapper.find('input[type="password"]').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('uses only supported providers and hides administrator-only controls', async () => {
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.find('form').exists()).toBe(false)
+    await wrapper.get('[data-testid="connect-resource"]').trigger('click')
+    const form = wrapper.get('form')
+    expect(form.text()).toContain('OpenAI')
+    expect(form.text()).toContain('DeepSeek')
+    expect(form.text()).not.toContain('Anthropic')
+    expect(form.find('[data-tour="account-form-groups"]').exists()).toBe(false)
+    expect(form.find('[data-tour="account-form-proxy"]').exists()).toBe(false)
+  })
+
+  it('clears imported credentials when canceling the dialog', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="connect-resource"]').trigger('click')
+    await wrapper.get('input[type="password"]').setValue('secret-to-discard')
+    await wrapper.findAll('button').find(button => button.text() === 'common.cancel')!.trigger('click')
+    await wrapper.get('[data-testid="connect-resource"]').trigger('click')
+    expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe('')
+    expect(api.create).not.toHaveBeenCalled()
+  })
+
+  it('invalidates OAuth authorization when returning to connection settings', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="connect-resource"]').trigger('click')
+    await wrapper.get('input[maxlength="100"]').setValue('My subscription')
+    await wrapper.get('[data-testid="resource-auth-type"]').setValue('oauth')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    wrapper.getComponent(OAuthAuthorizationFlow).vm.$emit('generate-url')
+    await flushPromises()
+    await wrapper.getComponent(OAuthAuthorizationFlow).get('textarea').setValue('sensitive-callback')
+    await wrapper.findAll('button').find(button => button.text() === 'common.back')!.trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.getComponent(OAuthAuthorizationFlow).props('sessionId')).toBe('')
+    expect(wrapper.getComponent(OAuthAuthorizationFlow).vm.authCode).toBe('')
+    expect(api.completeOAuth).not.toHaveBeenCalled()
+  })
+
+  it('requires a model selection and submits the selected whitelist', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="connect-resource"]').trigger('click')
+    await wrapper.get('input[maxlength="100"]').setValue('Restricted resource')
+    await wrapper.get('input[type="password"]').setValue('private-key')
+    await wrapper.get('input[name="resource-model-access"][value="selected"]').setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.create).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('resources.selectModelsRequired')
+    const selector = wrapper.getComponent({ name: 'ModelWhitelistSelector' })
+    selector.vm.$emit('update:modelValue', ['gpt-4o', 'custom-model'])
+    await flushPromises()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.create).toHaveBeenCalledWith('Restricted resource', 'private-key', expect.objectContaining({ allowed_models: ['gpt-4o', 'custom-model'] }))
+  })
+
+  it('binds selected models to the OAuth grant and invalidates it when models change', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="connect-resource"]').trigger('click')
+    await wrapper.get('input[maxlength="100"]').setValue('Restricted OAuth')
+    await wrapper.get('[data-testid="resource-auth-type"]').setValue('oauth')
+    await wrapper.get('input[name="resource-model-access"][value="selected"]').setValue(true)
+    wrapper.getComponent({ name: 'ModelWhitelistSelector' }).vm.$emit('update:modelValue', ['gpt-4o'])
+    await flushPromises()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    wrapper.getComponent(OAuthAuthorizationFlow).vm.$emit('generate-url')
+    await flushPromises()
+    expect(api.startOAuth).toHaveBeenCalledWith(expect.objectContaining({ allowed_models: ['gpt-4o'] }))
+    wrapper.getComponent({ name: 'ModelWhitelistSelector' }).vm.$emit('update:modelValue', ['other-model'])
+    await flushPromises()
+    expect(wrapper.getComponent(OAuthAuthorizationFlow).props('sessionId')).toBe('')
+  })
+
+  it('creates an owned group before adding its account', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('[data-testid="connect-resource"]').trigger('click')
+    await wrapper.get('input[maxlength="100"]').setValue('My account')
+    await wrapper.get('input[type="password"]').setValue('test-key')
+    await wrapper.get('[data-testid="resource-group"]').setValue(0)
+    const fields = wrapper.findAll('input[maxlength="100"]')
+    await fields[1].setValue('New OpenAI group')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.createGroup).toHaveBeenCalledWith('New OpenAI group', 'openai')
+    expect(api.create).toHaveBeenCalledWith('My account', 'test-key', expect.objectContaining({ group_id: 15 }))
+  })
+
+  it('moves an account between its owned same-provider groups', async () => {
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.get('article select').setValue(14)
+    await flushPromises()
+    expect(api.assignGroup).toHaveBeenCalledWith(42, 14)
+  })
+
+})

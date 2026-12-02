@@ -43,7 +43,13 @@ func (r *apiKeyRepository) activeQuery() *dbent.APIKeyQuery {
 }
 
 func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) error {
-	builder := r.client.APIKey.Create().
+	if key.GroupID != nil {
+		return r.withLiveKeyGroup(ctx, *key.GroupID, func(client *dbent.Client) error { return r.createWithClient(ctx, client, key) })
+	}
+	return r.createWithClient(ctx, r.client, key)
+}
+func (r *apiKeyRepository) createWithClient(ctx context.Context, client *dbent.Client, key *service.APIKey) error {
+	builder := client.APIKey.Create().
 		SetUserID(key.UserID).
 		SetKey(key.Key).
 		SetName(key.Name).
@@ -172,6 +178,7 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 		WithGroup(func(q *dbent.GroupQuery) {
 			q.Select(
 				group.FieldID,
+				group.FieldOwnerUserID,
 				group.FieldName,
 				group.FieldPlatform,
 				group.FieldIsExclusive,
@@ -244,6 +251,12 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 }
 
 func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fields service.APIKeyUpdateFields) error {
+	if fields.GroupID && key.GroupID != nil {
+		return r.withLiveKeyGroup(ctx, *key.GroupID, func(client *dbent.Client) error { return r.updateWithClient(ctx, client, key, fields) })
+	}
+	return r.updateWithClient(ctx, r.client, key, fields)
+}
+func (r *apiKeyRepository) updateWithClient(ctx context.Context, client *dbent.Client, key *service.APIKey, fields service.APIKeyUpdateFields) error {
 	// 空掩码代表调用方不改任何列，直接返回，避免产生一次无意义的整行写。
 	if fields.IsEmpty() {
 		return nil
@@ -254,7 +267,7 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 	// 则会更新已删除的记录。
 	// 这里选择 Update().Where()，确保只有未软删除记录能被更新。
 	// 同时显式设置 updated_at，避免二次查询带来的并发可见性问题。
-	client := clientFromContext(ctx, r.client)
+	client = clientFromContext(ctx, client)
 	now := time.Now()
 	builder := client.APIKey.Update().
 		Where(apikey.IDEQ(key.ID), apikey.DeletedAtIsNil()).
@@ -978,6 +991,7 @@ func groupEntityToService(g *dbent.Group) *service.Group {
 	}
 	return &service.Group{
 		ID:                              g.ID,
+		OwnerUserID:                     g.OwnerUserID,
 		Name:                            g.Name,
 		Description:                     derefString(g.Description),
 		I18n:                            g.I18n,
@@ -1054,4 +1068,37 @@ func derefString(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// Use the same live-group lock as account binding and guarded group deletion.
+func (r *apiKeyRepository) withLiveKeyGroup(ctx context.Context, groupID int64, write func(*dbent.Client) error) error {
+	base := clientFromContext(ctx, r.client)
+	tx, err := base.Tx(ctx)
+	if err != nil && !errors.Is(err, dbent.ErrTxStarted) {
+		return err
+	}
+	client := base
+	if tx != nil {
+		defer func() { _ = tx.Rollback() }()
+		client = tx.Client()
+	}
+	if base.Driver().Dialect() == dialect.SQLite {
+		// SQLite serializes writers and does not support FOR SHARE.
+		exists, err := client.Group.Query().Where(group.IDEQ(groupID), group.DeletedAtIsNil()).Exist(ctx)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return service.ErrGroupNotFound
+		}
+	} else if err := lockLiveGroups(ctx, client, []int64{groupID}); err != nil {
+		return err
+	}
+	if err := write(client); err != nil {
+		return err
+	}
+	if tx != nil {
+		return tx.Commit()
+	}
+	return nil
 }

@@ -64,7 +64,7 @@ func (p *GeminiTokenProvider) GetAccessToken(ctx context.Context, account *svc_c
 	cacheKey := GeminiTokenCacheKey(account)
 
 	// 1) Try cache first.
-	if p.tokenCache != nil {
+	if p.tokenCache != nil && account.OwnerUserID == nil {
 		if token, err := p.tokenCache.GetAccessToken(ctx, cacheKey); err == nil && strings.TrimSpace(token) != "" {
 			return token, nil
 		}
@@ -81,7 +81,7 @@ func (p *GeminiTokenProvider) GetAccessToken(ctx context.Context, account *svc_c
 				return "", err
 			}
 		} else if result.LockHeld {
-			if p.refreshPolicy.OnLockHeld == ProviderLockHeldWaitForCache && p.tokenCache != nil {
+			if p.refreshPolicy.OnLockHeld == ProviderLockHeldWaitForCache && p.tokenCache != nil && account.OwnerUserID == nil {
 				if token, cacheErr := p.tokenCache.GetAccessToken(ctx, cacheKey); cacheErr == nil && strings.TrimSpace(token) != "" {
 					return token, nil
 				}
@@ -91,7 +91,7 @@ func (p *GeminiTokenProvider) GetAccessToken(ctx context.Context, account *svc_c
 			account = result.Account
 			expiresAt = account.GetCredentialAsTime("expires_at")
 		}
-	} else if needsRefresh && p.tokenCache != nil {
+	} else if needsRefresh && p.tokenCache != nil && account.OwnerUserID == nil {
 		// Backward-compatible test path when refreshAPI is not injected.
 		locked, lockErr := p.tokenCache.AcquireRefreshLock(ctx, cacheKey, 30*time.Second)
 		if lockErr == nil && locked {
@@ -144,7 +144,7 @@ func (p *GeminiTokenProvider) GetAccessToken(ctx context.Context, account *svc_c
 	}
 
 	// 3) Populate cache with TTL.
-	if p.tokenCache != nil {
+	if p.tokenCache != nil && account.OwnerUserID == nil {
 		latestAccount, isStale := CheckTokenVersion(ctx, account, p.accountRepo)
 		if isStale && latestAccount != nil {
 			slog.Debug("gemini_token_version_stale_use_latest", "account_id", account.ID)
@@ -174,7 +174,9 @@ func (p *GeminiTokenProvider) GetAccessToken(ctx context.Context, account *svc_c
 
 func (p *GeminiTokenProvider) getServiceAccountAccessToken(ctx context.Context, account *svc_contracts.Account) (string, error) {
 	cache := p.tokenCache
-
+	if account.OwnerUserID != nil {
+		cache = nil
+	}
 	return svc_contracts.GetVertexServiceAccountAccessToken(ctx, cache, account)
 }
 

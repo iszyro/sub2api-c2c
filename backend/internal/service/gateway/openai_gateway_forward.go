@@ -19,7 +19,9 @@ import (
 
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *svc_contracts.Account, body []byte) (*OpenAIForwardResult, error) {
-
+	if err := RevalidatePrivateResource(ctx, s.InternalAccountRepo, account); err != nil {
+		return nil, err
+	}
 	BeginUpstreamResponseModelObservation(c)
 	ClearActualOpenAIUpstreamEndpoint(c)
 	if ShouldForwardOpenAIResponsesViaRawChatCompletions(account) {

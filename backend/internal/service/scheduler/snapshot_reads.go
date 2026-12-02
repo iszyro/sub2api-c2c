@@ -12,7 +12,9 @@ import (
 )
 
 func (s *SchedulerSnapshotService) ListSchedulableAccounts(ctx context.Context, groupID *int64, platform string, hasForcePlatform bool) ([]Account, bool, error) {
-
+	if accounts, private := PrivateResourceCandidates(ctx, []string{platform}); private {
+		return accounts, false, nil
+	}
 	useMixed := (platform == PlatformAnthropic || platform == PlatformGemini) && !hasForcePlatform
 	mode := s.resolveMode(platform, hasForcePlatform)
 	bucket := s.bucketFor(groupID, platform, mode)
@@ -30,7 +32,7 @@ func (s *SchedulerSnapshotService) ListSchedulableAccounts(ctx context.Context, 
 		if err != nil {
 			logger.LegacyPrintf("service.scheduler_snapshot", "[Scheduler] cache read failed: bucket=%s err=%v", bucket.String(), err)
 		} else if hit {
-			return derefAccounts(cached), useMixed, nil
+			return publicResourceAccounts(derefAccounts(cached)), useMixed, nil
 		}
 		token, err := s.cache.CaptureBucketWriteToken(ctx, bucket)
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -73,13 +75,18 @@ func (s *SchedulerSnapshotService) ListSchedulableAccounts(ctx context.Context, 
 		}
 	}
 
-	return accounts, useMixed, nil
+	return publicResourceAccounts(accounts), useMixed, nil
 }
 
 func (s *SchedulerSnapshotService) GetAccount(ctx context.Context, accountID int64) (*Account, error) {
-
-	// Always recheck DB state; never read the encrypted shared snapshot.
-
+	if IsPrivateResourceRequest(ctx) {
+		// Always recheck DB state; never read the encrypted shared snapshot.
+		a, err := s.accountRepo.GetByID(ctx, accountID)
+		if err != nil || !AccountAllowedInResourceScope(ctx, a) {
+			return nil, ErrResourceUnavailable
+		}
+		return a, nil
+	}
 	if accountID <= 0 {
 		return nil, nil
 	}
@@ -94,7 +101,9 @@ func (s *SchedulerSnapshotService) GetAccount(ctx context.Context, accountID int
 		if err != nil {
 			logger.LegacyPrintf("service.scheduler_snapshot", "[Scheduler] account cache read failed: id=%d err=%v", accountID, err)
 		} else if account != nil {
-
+			if !AccountAllowedInResourceScope(ctx, account) {
+				return nil, ErrResourceUnavailable
+			}
 			return account, nil
 		}
 	}
@@ -105,7 +114,9 @@ func (s *SchedulerSnapshotService) GetAccount(ctx context.Context, accountID int
 	fallbackCtx, cancel := s.withFallbackTimeout(ctx)
 	defer cancel()
 	a, err := s.accountRepo.GetByID(fallbackCtx, accountID)
-
+	if err == nil && a != nil && !AccountAllowedInResourceScope(ctx, a) {
+		return nil, ErrResourceUnavailable
+	}
 	return a, err
 }
 

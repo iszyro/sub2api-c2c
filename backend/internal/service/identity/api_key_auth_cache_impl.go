@@ -14,7 +14,7 @@ import (
 	time "time"
 )
 
-const ApiKeyAuthSnapshotVersion = 25 // v25: group image_count_billing switch (per-image billing on image endpoints)
+const ApiKeyAuthSnapshotVersion = 27
 
 type ApiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -331,11 +331,10 @@ func (s *APIKeyService) SnapshotFromAPIKey(ctx context.Context, apiKey *svc_cont
 		return nil
 	}
 	snapshot := &APIKeyAuthSnapshot{
-		Version:  ApiKeyAuthSnapshotVersion,
-		APIKeyID: apiKey.ID,
-		UserID:   apiKey.UserID,
-		GroupID:  apiKey.GroupID,
-
+		Version:     ApiKeyAuthSnapshotVersion,
+		APIKeyID:    apiKey.ID,
+		UserID:      apiKey.UserID,
+		GroupID:     apiKey.GroupID,
 		Name:        apiKey.Name,
 		Status:      apiKey.Status,
 		IPWhitelist: apiKey.IPWhitelist,
@@ -375,6 +374,7 @@ func (s *APIKeyService) SnapshotFromAPIKey(ctx context.Context, apiKey *svc_cont
 	}
 	if apiKey.Group != nil {
 		snapshot.Group = &APIKeyAuthGroupSnapshot{
+			OwnerUserID:                     apiKey.Group.OwnerUserID,
 			ID:                              apiKey.Group.ID,
 			Name:                            apiKey.Group.Name,
 			Platform:                        apiKey.Group.Platform,
@@ -442,10 +442,9 @@ func (s *APIKeyService) SnapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		return nil
 	}
 	apiKey := &svc_contracts.APIKey{
-		ID:      snapshot.APIKeyID,
-		UserID:  snapshot.UserID,
-		GroupID: snapshot.GroupID,
-
+		ID:          snapshot.APIKeyID,
+		UserID:      snapshot.UserID,
+		GroupID:     snapshot.GroupID,
 		Key:         key,
 		Name:        snapshot.Name,
 		Status:      snapshot.Status,
@@ -478,6 +477,7 @@ func (s *APIKeyService) SnapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 	}
 	if snapshot.Group != nil {
 		apiKey.Group = &svc_contracts.Group{
+			OwnerUserID:                     snapshot.Group.OwnerUserID,
 			ID:                              snapshot.Group.ID,
 			Name:                            snapshot.Group.Name,
 			Platform:                        snapshot.Group.Platform,

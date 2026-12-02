@@ -79,6 +79,25 @@ func RegisterUserRoutes(
 			}
 		}
 
+		// Private user-supplied resources (OpenAI API keys in phase one).
+		if h.Resource != nil {
+			resources := authenticated.Group("/user/resources")
+			resources.GET("", h.Resource.List)
+			resources.GET("/platforms", h.Resource.Platforms)
+			resources.POST("/oauth/start", panelRateLimiter.Heavy(), h.Resource.StartOAuth)
+			resources.POST("/oauth/complete", panelRateLimiter.Heavy(), h.Resource.CompleteOAuth)
+			resources.POST("", panelRateLimiter.Heavy(), h.Resource.Create)
+			resources.POST("/:id/verify", panelRateLimiter.Heavy(), h.Resource.Verify)
+			resources.PATCH("/:id/state", panelRateLimiter.Heavy(), h.Resource.UpdateState)
+			resources.DELETE("/:id", h.Resource.Delete)
+			resources.PATCH("/:id/group", h.Resource.AssignGroup)
+			resourceGroups := authenticated.Group("/user/resource-groups")
+			resourceGroups.GET("", h.Resource.ListGroups)
+			resourceGroups.POST("", panelRateLimiter.Heavy(), h.Resource.CreateGroup)
+			resourceGroups.PATCH("/:id", h.Resource.RenameGroup)
+			resourceGroups.DELETE("/:id", h.Resource.DeleteGroup)
+		}
+
 		// API Key管理
 		keys := authenticated.Group("/keys")
 		{

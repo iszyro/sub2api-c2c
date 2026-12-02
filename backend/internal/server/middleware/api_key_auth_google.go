@@ -75,6 +75,17 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			return
 		}
 
+		resourceCtx, resourceErr := apiKeyService.PrepareResourceScope(c.Request.Context(), apiKey)
+		if resourceErr != nil {
+			abortWithGoogleError(c, 403, "Private resource is unavailable")
+			return
+		}
+		c.Request = c.Request.WithContext(resourceCtx)
+		if service.IsPrivateResourceRequest(c.Request.Context()) && (!privateResourceEndpointAllowed(c) || (apiKey.Group.Platform != service.PlatformGemini && apiKey.Group.Platform != service.PlatformAntigravity)) {
+			abortWithGoogleError(c, 403, "Endpoint is not supported for this private resource")
+			return
+		}
+
 		// 同 api_key_auth.go：早退中断前也写入 Ops 回退 key，便于错误日志展示
 		// user/group/platform。
 		SetOpsFallbackAPIKey(c, apiKey)
@@ -200,7 +211,7 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 
 			c.Set(string(ContextKeySubscription), subscription)
 		} else {
-			if apiKeyBalanceBelowAuthThreshold(apiKey.User.Balance, cfg) {
+			if !isFreeUserOwnedGroup(apiKey) && apiKeyBalanceBelowAuthThreshold(apiKey.User.Balance, cfg) {
 				abortWithGoogleError(c, 403, "Insufficient account balance")
 				return
 			}

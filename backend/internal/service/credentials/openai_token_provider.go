@@ -144,7 +144,7 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *svc_c
 	cacheKey := OpenAITokenCacheKey(account)
 
 	// 1) Try cache first.
-	if p.tokenCache != nil {
+	if p.tokenCache != nil && account.OwnerUserID == nil {
 		if token, err := p.tokenCache.GetAccessToken(ctx, cacheKey); err == nil && strings.TrimSpace(token) != "" {
 			slog.Debug("openai_token_cache_hit", "account_id", account.ID)
 			return token, nil
@@ -203,7 +203,7 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *svc_c
 			account = result.Account
 			expiresAt = account.GetCredentialAsTime("expires_at")
 		}
-	} else if needsRefresh && p.tokenCache != nil {
+	} else if needsRefresh && p.tokenCache != nil && account.OwnerUserID == nil {
 		// Backward-compatible test path when refreshAPI is not injected.
 		p.metrics.refreshRequests.Add(1)
 		p.metrics.touchNow()
@@ -234,7 +234,7 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *svc_c
 	}
 
 	// 3) Populate cache with TTL.
-	if p.tokenCache != nil {
+	if p.tokenCache != nil && account.OwnerUserID == nil {
 		latestAccount, isStale := CheckTokenVersion(ctx, account, p.InternalAccountRepo)
 		if isStale && latestAccount != nil {
 			slog.Debug("openai_token_version_stale_use_latest", "account_id", account.ID)
@@ -292,7 +292,7 @@ func (p *OpenAITokenProvider) disableAccountMissingRefreshToken(account *svc_con
 		)
 		return
 	}
-	if p.tokenCache != nil {
+	if p.tokenCache != nil && account.OwnerUserID == nil {
 		cacheKey := OpenAITokenCacheKey(account)
 		if err := p.tokenCache.DeleteAccessToken(bgCtx, cacheKey); err != nil {
 			slog.Warn("openai_token_provider.cache_delete_failed",

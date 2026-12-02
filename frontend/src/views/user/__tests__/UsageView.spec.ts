@@ -76,6 +76,8 @@ const messages: Record<string, string> = {
   'common.reset': 'Reset',
 }
 
+vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
+
 vi.mock('@/api', () => ({
   usageAPI: {
     query,

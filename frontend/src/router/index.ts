@@ -204,6 +204,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/groups',
+    name: 'UserGroups',
+    component: () => import('@/views/user/GroupsView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, title: 'Groups', titleKey: 'userGroups.title', descriptionKey: 'userGroups.description' }
+  },
+  {
+    path: '/resources',
+    name: 'Resources',
+    component: () => import('@/views/user/ResourcesView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, title: 'My Accounts', titleKey: 'resources.title', descriptionKey: 'resources.description' }
+  },
+  {
     path: '/keys',
     name: 'Keys',
     component: () => import('@/views/user/KeysView.vue'),

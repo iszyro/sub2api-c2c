@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	dbaccount "github.com/Wei-Shaw/sub2api/ent/account"
 	"sort"
 	"strings"
 
@@ -98,6 +99,7 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *servi
 		SetName(groupIn.Name).
 		SetDescription(groupIn.Description).
 		SetPlatform(groupIn.Platform).
+		SetNillableOwnerUserID(groupIn.OwnerUserID).
 		SetRateMultiplier(groupIn.RateMultiplier).
 		SetSortOrder(groupIn.SortOrder).
 		SetIsExclusive(groupIn.IsExclusive).
@@ -784,7 +786,7 @@ func (r *groupRepository) ListActiveByPlatform(ctx context.Context, platform str
 }
 
 func (r *groupRepository) ExistsByName(ctx context.Context, name string) (bool, error) {
-	return r.client.Group.Query().Where(group.NameEQ(name)).Exist(ctx)
+	return r.client.Group.Query().Where(group.NameEQ(name), group.OwnerUserIDIsNil()).Exist(ctx)
 }
 
 // ExistsByIDs 批量检查分组是否存在（仅检查未软删除记录）。
@@ -1124,6 +1126,27 @@ func (r *groupRepository) BindAccountsToGroup(ctx context.Context, groupID int64
 	}
 	if err := lockLiveGroups(ctx, exec, []int64{groupID}); err != nil {
 		return err
+	}
+
+	client := r.client
+	if tx != nil {
+		client = tx.Client()
+	}
+	members, memberErr := client.Account.Query().Where(dbaccount.IDIn(accountIDs...), dbaccount.DeletedAtIsNil()).All(ctx)
+	if memberErr != nil {
+		return memberErr
+	}
+	found := make(map[int64]bool, len(members))
+	for _, a := range members {
+		found[a.ID] = true
+		if err := validateAccountGroupOwnership(ctx, client, accountEntityToService(a), []int64{groupID}); err != nil {
+			return err
+		}
+	}
+	for _, id := range accountIDs {
+		if !found[id] {
+			return service.ErrAccountNotFound
+		}
 	}
 
 	// 使用 INSERT ... ON CONFLICT DO NOTHING 忽略已存在的绑定

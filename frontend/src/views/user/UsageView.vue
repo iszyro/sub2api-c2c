@@ -221,6 +221,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
@@ -358,7 +359,9 @@ const endpointDistributionSource = ref<EndpointSource>('inbound')
 const activeTab = ref<'usage' | 'errors'>('usage')
 const errorViewEnabled = computed(() => appStore.cachedPublicSettings?.allow_user_view_error_requests ?? false)
 
+const initialKeyFilter = Number(useRoute()?.query?.api_key_id)
 const filters = ref<UsageQueryParams>({
+  api_key_id: Number.isSafeInteger(initialKeyFilter) && initialKeyFilter > 0 ? initialKeyFilter : undefined,
   start_date: startDate.value,
   end_date: endDate.value,
   request_type: undefined,

@@ -157,6 +157,16 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			AbortWithError(c, 401, "USER_INACTIVE", "User account is not active")
 			return
 		}
+		resourceCtx, resourceErr := apiKeyService.PrepareResourceScope(c.Request.Context(), apiKey)
+		if resourceErr != nil {
+			AbortWithError(c, http.StatusForbidden, "RESOURCE_UNAVAILABLE", "Private resource is unavailable")
+			return
+		}
+		c.Request = c.Request.WithContext(resourceCtx)
+		if service.IsPrivateResourceRequest(c.Request.Context()) && !privateResourceEndpointAllowed(c) {
+			AbortWithError(c, http.StatusForbidden, "RESOURCE_ENDPOINT_UNSUPPORTED", "Endpoint is not supported for private resource calls")
+			return
+		}
 		if abortIfAPIKeyGroupUnavailable(c, apiKey) {
 			return
 		}
@@ -260,7 +270,7 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 				}
 			} else {
 				// 非订阅模式 或 订阅模式但 subscriptionService 未注入：回退到余额检查
-				if apiKeyBalanceBelowAuthThreshold(apiKey.User.Balance, cfg) {
+				if !isFreeUserOwnedGroup(apiKey) && apiKeyBalanceBelowAuthThreshold(apiKey.User.Balance, cfg) {
 					AbortWithError(c, 403, "INSUFFICIENT_BALANCE", "Insufficient account balance")
 					return
 				}
@@ -431,6 +441,9 @@ func validateAPIKeyGroupAllowed(apiKey *service.APIKey) bool {
 	if group.IsSubscriptionType() {
 		return true
 	}
+	if group.OwnerUserID != nil {
+		return *group.OwnerUserID == apiKey.UserID
+	}
 	return apiKey.User.CanBindGroup(group.ID, group.IsExclusive)
 }
 
@@ -446,4 +459,30 @@ func validateAPIKeyGroupAvailable(apiKey *service.APIKey) (string, string, bool)
 		return "GROUP_DISABLED", "API Key 所属分组已停用", false
 	}
 	return "", "", true
+}
+
+// Async jobs and WebSockets need their own durable resource ownership lifecycle.
+// Synchronous native and compatible text protocols share the existing gateways.
+func privateResourceEndpointAllowed(c *gin.Context) bool {
+	if c.GetHeader("Upgrade") != "" {
+		return false
+	}
+	path := c.Request.URL.Path
+	switch path {
+	case "/v1/chat/completions", "/v1/responses", "/v1/responses/compact", "/responses", "/responses/compact", "/v1/messages", "/v1/messages/count_tokens", "/v1/systemone":
+		return c.Request.Method == http.MethodPost
+	case "/v1/models", "/v1beta/models", "/v1/usage", "/v1/sub2api/billing":
+		return c.Request.Method == http.MethodGet
+	}
+	if strings.HasPrefix(path, "/v1beta/models/") || strings.HasPrefix(path, "/v1/models/") {
+		if c.Request.Method == http.MethodGet && !strings.Contains(path, ":") {
+			return true
+		}
+		return c.Request.Method == http.MethodPost && (strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent") || strings.HasSuffix(path, ":countTokens"))
+	}
+	return false
+}
+
+func isFreeUserOwnedGroup(key *service.APIKey) bool {
+	return key != nil && key.Group != nil && key.Group.IsFreeUserOwned(key.UserID)
 }

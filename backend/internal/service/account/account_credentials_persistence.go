@@ -24,6 +24,12 @@ func PersistAccountCredentials(ctx context.Context, repo AccountRepository, acco
 		return nil
 	}
 
+	if account.OwnerUserID != nil {
+		credentials = maps.Clone(credentials)
+		if stored, ok := account.Credentials[PrivateResourceStoredCredentialsKey]; ok {
+			credentials[PrivateResourceStoredCredentialsKey] = stored
+		}
+	}
 	account.Credentials = maps.Clone(credentials)
 	if updater, ok := any(repo).(AccountCredentialsUpdater); ok {
 		return updater.UpdateCredentials(ctx, account.ID, account.Credentials)

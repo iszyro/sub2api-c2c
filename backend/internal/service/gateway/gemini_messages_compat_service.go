@@ -420,6 +420,9 @@ func (s *GeminiMessagesCompatService) isBetterGeminiAccount(candidate, current *
 
 // isModelSupportedByAccount 根据账户平台检查模型支持
 func (s *GeminiMessagesCompatService) IsModelSupportedByAccount(account *svc_contracts.Account, requestedModel string) bool {
+	if !account.AllowsResourceModel(requestedModel) {
+		return false
+	}
 	if account.Platform == svc_contracts.PlatformAntigravity {
 		if strings.TrimSpace(requestedModel) == "" {
 			return true
@@ -531,7 +534,9 @@ func (s *GeminiMessagesCompatService) HasAntigravityAccounts(ctx context.Context
 }
 
 func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Context, account *svc_contracts.Account, body []byte) (*ForwardResult, error) {
-
+	if err := RevalidatePrivateResource(ctx, s.InternalAccountRepo, account); err != nil {
+		return nil, err
+	}
 	BeginUpstreamResponseModelObservation(c)
 	BeginGeminiImageOutputObservation(c)
 	startTime := time.Now()
@@ -1094,7 +1099,9 @@ func isGeminiSignatureRelatedError(respBody []byte) bool {
 }
 
 func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.Context, account *svc_contracts.Account, originalModel string, action string, stream bool, body []byte) (*ForwardResult, error) {
-
+	if err := RevalidatePrivateResource(ctx, s.InternalAccountRepo, account); err != nil {
+		return nil, err
+	}
 	BeginUpstreamResponseModelObservation(c)
 	BeginGeminiImageOutputObservation(c)
 	startTime := time.Now()

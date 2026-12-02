@@ -875,18 +875,19 @@ func ProvideAPIKeyService(
 	cfg *config.Config,
 	billingCacheService *svc_entitlement.BillingCacheService,
 	concurrencyService *svc_contracts.ConcurrencyService,
-
+	resources *svc_identity.ResourceService,
 ) *svc_identity.APIKeyService {
 	svc := svc_identity.NewAPIKeyService(apiKeyRepo, userRepo, groupRepo, userSubRepo, userGroupRateRepo, cache, cfg)
 	svc.SetRateLimitCacheInvalidator(billingCacheService)
 	svc.SetConcurrencyService(concurrencyService)
-
+	svc.Resources = resources
 	return svc
 }
 
 // ProviderSet is the Wire provider set for all services
 var ProviderSet = wire.NewSet(
 	// Core services
+	svc_identity.NewResourceService,
 	ProvideAuthService,
 	svc_identity.NewPasskeyService,
 	svc_identity.NewUserService,

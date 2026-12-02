@@ -156,6 +156,7 @@ type RateLimitCacheInvalidator interface {
 }
 
 type APIKeyService struct {
+	Resources                  *ResourceService                         `json:"-" yaml:"-" xml:"-"`
 	ApiKeyRepo                 svc_contracts.APIKeyRepository           `json:"-" yaml:"-" xml:"-"`
 	UserRepo                   svc_contracts.UserRepository             `json:"-" yaml:"-" xml:"-"`
 	InternalGroupRepo          svc_contracts.GroupRepository            `json:"-" yaml:"-" xml:"-"`
@@ -342,6 +343,9 @@ func (s *APIKeyService) incrementAPIKeyErrorCount(ctx context.Context, userID in
 // 对于订阅类型分组：检查用户是否有有效订阅
 // 对于标准类型分组：使用原有的 AllowedGroups 和 IsExclusive 逻辑
 func (s *APIKeyService) canUserBindGroup(ctx context.Context, user *svc_contracts.User, group *svc_contracts.Group) bool {
+	if group.OwnerUserID != nil {
+		return *group.OwnerUserID == user.ID
+	}
 	// 订阅类型分组：需要有效订阅
 	if group.IsSubscriptionType() {
 		_, err := s.UserSubRepo.GetActiveByUserIDAndGroupID(ctx, user.ID, group.ID)
@@ -431,11 +435,10 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 
 	// 创建API Key记录
 	apiKey := &svc_contracts.APIKey{
-		UserID:  userID,
-		Key:     key,
-		Name:    html.EscapeString(req.Name),
-		GroupID: req.GroupID,
-
+		UserID:      userID,
+		Key:         key,
+		Name:        html.EscapeString(req.Name),
+		GroupID:     req.GroupID,
 		Status:      svc_contracts.StatusActive,
 		IPWhitelist: req.IPWhitelist,
 		IPBlacklist: req.IPBlacklist,
@@ -472,7 +475,6 @@ func (s *APIKeyService) List(ctx context.Context, userID int64, params paginatio
 	if err != nil {
 		return nil, nil, fmt.Errorf("list api keys: %w", err)
 	}
-
 	s.fillCurrentConcurrency(ctx, keys)
 	return keys, pagination, nil
 }
@@ -487,7 +489,6 @@ func (s *APIKeyService) listByCurrentConcurrency(ctx context.Context, userID int
 	if err != nil {
 		return nil, nil, fmt.Errorf("list api keys: %w", err)
 	}
-
 	s.fillCurrentConcurrency(ctx, keys)
 	sortAPIKeysByCurrentConcurrency(keys, params.NormalizedSortOrder(pagination.SortOrderDesc))
 	return PaginateAPIKeys(keys, params), apiKeyPaginationResult(int64(len(keys)), params), nil
@@ -593,7 +594,6 @@ func (s *APIKeyService) GetByID(ctx context.Context, id int64) (*svc_contracts.A
 	}
 	s.compileAPIKeyIPRules(apiKey)
 	if apiKey != nil {
-
 		apiKey.CurrentConcurrency = s.currentConcurrencyForAPIKey(ctx, apiKey.ID)
 	}
 	return apiKey, nil
@@ -948,6 +948,9 @@ func (s *APIKeyService) GetAvailableGroups(ctx context.Context, userID int64) ([
 
 // canUserBindGroupInternal 内部方法，检查用户是否可以绑定分组（使用预加载的订阅数据）
 func (s *APIKeyService) canUserBindGroupInternal(user *svc_contracts.User, group *svc_contracts.Group, subscribedGroupIDs map[int64]bool) bool {
+	if group.OwnerUserID != nil {
+		return *group.OwnerUserID == user.ID
+	}
 	// 订阅类型分组：需要有效订阅
 	if group.IsSubscriptionType() {
 		return subscribedGroupIDs[group.ID]
@@ -984,6 +987,15 @@ func (s *APIKeyService) GetUserGroupVisibility(ctx context.Context, userID int64
 	}
 	for _, sub := range subscriptions {
 		allowed[sub.GroupID] = struct{}{}
+	}
+	groups, groupErr := s.InternalGroupRepo.ListActive(ctx)
+	if groupErr != nil {
+		return nil, false, groupErr
+	}
+	for _, g := range groups {
+		if g.OwnerUserID != nil && *g.OwnerUserID == userID {
+			allowed[g.ID] = struct{}{}
+		}
 	}
 	return allowed, user.RestrictPublicGroups, nil
 }

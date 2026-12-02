@@ -43,8 +43,9 @@ import (
 //   - sql: 原生 SQL 执行器，用于复杂查询和批量操作
 //   - schedulerCache: 调度器缓存，用于在账号状态变更时同步快照
 type accountRepository struct {
-	client *dbent.Client // Ent ORM 客户端
-	sql    sqlExecutor   // 原生 SQL 执行接口
+	privateEncryptor service.SecretEncryptor
+	client           *dbent.Client // Ent ORM 客户端
+	sql              sqlExecutor   // 原生 SQL 执行接口
 	// schedulerCache 用于在账号状态变更时主动同步快照到缓存，
 	// 确保粘性会话能及时感知账号不可用状态。
 	// Used to proactively sync account snapshot to cache when status changes,
@@ -113,10 +114,22 @@ func NewAccountRepository(client *dbent.Client, sqlDB *sql.DB, schedulerCache se
 	return newAccountRepositoryWithSQL(client, sqlDB, schedulerCache)
 }
 
+func ProvideAccountRepository(client *dbent.Client, sqlDB *sql.DB, schedulerCache service.SchedulerCache, encryptor service.SecretEncryptor) service.AccountRepository {
+	r := newAccountRepositoryWithSQL(client, sqlDB, schedulerCache)
+	r.privateEncryptor = encryptor
+	return r
+}
+
 // NewAdminAccountRepository exposes the account repository's atomic duplication capability
 // as an explicit dependency of the admin service.
 func NewAdminAccountRepository(client *dbent.Client, sqlDB *sql.DB, schedulerCache service.SchedulerCache) service.AdminAccountRepository {
 	return newAccountRepositoryWithSQL(client, sqlDB, schedulerCache)
+}
+
+func ProvideAdminAccountRepository(client *dbent.Client, sqlDB *sql.DB, schedulerCache service.SchedulerCache, encryptor service.SecretEncryptor) service.AdminAccountRepository {
+	r := newAccountRepositoryWithSQL(client, sqlDB, schedulerCache)
+	r.privateEncryptor = encryptor
+	return r
 }
 
 // newAccountRepositoryWithSQL 是内部构造函数，支持依赖注入 SQL 执行器。
@@ -129,9 +142,14 @@ func (r *accountRepository) Create(ctx context.Context, account *service.Account
 	if scoped := r.accountTransactionScope(ctx); scoped != r {
 		return scoped.Create(ctx, account)
 	}
-	if err := createAccountRecord(ctx, r.client, account); err != nil {
+	encoded, err := r.privateAccountForWrite(account)
+	if err != nil {
 		return err
 	}
+	if err := createAccountRecord(ctx, r.client, encoded); err != nil {
+		return err
+	}
+	account.ID, account.CreatedAt, account.UpdatedAt = encoded.ID, encoded.CreatedAt, encoded.UpdatedAt
 	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &account.ID, nil, buildSchedulerGroupPayload(account.GroupIDs)); err != nil {
 		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue account create failed: account=%d err=%v", account.ID, err)
 	}
@@ -145,6 +163,7 @@ func createAccountRecord(ctx context.Context, client *dbent.Client, account *ser
 
 	builder := client.Account.Create().
 		SetName(account.Name).
+		SetNillableOwnerUserID(account.OwnerUserID).
 		SetNillableNotes(account.Notes).
 		SetPlatform(account.Platform).
 		SetType(account.Type).
@@ -235,9 +254,18 @@ func (r *accountRepository) CreateWithAccountGroups(ctx context.Context, account
 		return err
 	}
 
-	if err := createAccountRecord(ctx, txClient, account); err != nil {
+	if err := validateAccountGroupOwnership(ctx, txClient, account, groupIDs); err != nil {
 		return err
 	}
+
+	encoded, err := r.privateAccountForWrite(account)
+	if err != nil {
+		return err
+	}
+	if err := createAccountRecord(ctx, txClient, encoded); err != nil {
+		return err
+	}
+	account.ID, account.CreatedAt, account.UpdatedAt = encoded.ID, encoded.CreatedAt, encoded.UpdatedAt
 	if len(groups) > 0 {
 		builders := make([]*dbent.AccountGroupCreate, 0, len(groups))
 		for i := range groups {
@@ -281,6 +309,12 @@ func (r *accountRepository) GetByID(ctx context.Context, id int64) (*service.Acc
 	}
 	if len(accounts) == 0 {
 		return nil, service.ErrAccountNotFound
+	}
+	if _, scoped := service.ResourceScopeFromContext(ctx); scoped {
+		if !service.AccountAllowedInResourceScope(ctx, &accounts[0]) {
+			return nil, service.ErrAccountNotFound
+		}
+
 	}
 	return &accounts[0], nil
 }
@@ -333,7 +367,13 @@ func (r *accountRepository) GetByIDs(ctx context.Context, ids []int64) ([]*servi
 
 	outByID := make(map[int64]*service.Account, len(entAccounts))
 	for _, entAcc := range entAccounts {
-		out := accountEntityToService(entAcc)
+		out := r.decodePrivateAccount(accountEntityToService(entAcc))
+		if _, scoped := service.ResourceScopeFromContext(ctx); scoped && out != nil {
+			if !service.AccountAllowedInResourceScope(ctx, out) {
+				continue
+			}
+
+		}
 		if out == nil {
 			continue
 		}
@@ -543,12 +583,16 @@ func (r *accountRepository) updateLockedAccount(
 		schedulable = false
 	}
 
+	encoded, encodeErr := r.privateAccountForWrite(account)
+	if encodeErr != nil {
+		return nil, encodeErr
+	}
 	builder := client.Account.UpdateOneID(account.ID).
 		SetName(account.Name).
 		SetNillableNotes(account.Notes).
 		SetPlatform(account.Platform).
 		SetType(account.Type).
-		SetCredentials(normalizeJSONMap(account.Credentials)).
+		SetCredentials(encoded.Credentials).
 		SetExtra(extra).
 		SetConcurrency(account.Concurrency).
 		SetPriority(account.Priority).
@@ -628,7 +672,7 @@ func lockAndMergeAccountProbeExtra(
 	explicitProbeEnabled *bool,
 	explicitRateSyncEnabled *bool,
 ) (map[string]any, error) {
-	credentials, err := json.Marshal(normalizeJSONMap(account.Credentials))
+	credentials, err := service.MarshalExpectedAccountCredentials(normalizeJSONMap(account.Credentials))
 	if err != nil {
 		return nil, err
 	}
@@ -872,6 +916,9 @@ func decodeAccountExtraJSON(raw []byte) (any, bool, error) {
 }
 
 func (r *accountRepository) UpdateCredentials(ctx context.Context, id int64, credentials map[string]any) error {
+	if _, private := credentials[service.PrivateResourceStoredCredentialsKey]; private {
+		return r.updatePrivateCredentials(ctx, id, credentials)
+	}
 	payload, err := json.Marshal(normalizeJSONMap(credentials))
 	if err != nil {
 		return err
@@ -1572,7 +1619,7 @@ func (r *accountRepository) SetGrokOAuthErrorIfCredentialsUnchanged(
 	if r == nil || r.sql == nil {
 		return false, errors.New("account repository SQL executor is not configured")
 	}
-	expectedJSON, err := json.Marshal(normalizeJSONMap(expectedCredentials))
+	expectedJSON, err := service.MarshalExpectedAccountCredentials(normalizeJSONMap(expectedCredentials))
 	if err != nil {
 		return false, err
 	}
@@ -1633,9 +1680,15 @@ func (r *accountRepository) UpdateGrokOAuthCredentialsIfUnchanged(
 	if r == nil || r.sql == nil {
 		return false, errors.New("account repository SQL executor is not configured")
 	}
-	expectedJSON, err := json.Marshal(normalizeJSONMap(expectedCredentials))
+	expectedJSON, err := service.MarshalExpectedAccountCredentials(normalizeJSONMap(expectedCredentials))
 	if err != nil {
 		return false, err
+	}
+	if _, private := expectedCredentials[service.PrivateResourceStoredCredentialsKey]; private {
+		credentials, err = service.EncodePrivateResourceCredentials(r.privateEncryptor, credentials)
+		if err != nil {
+			return false, err
+		}
 	}
 	credentialsJSON, err := json.Marshal(normalizeJSONMap(credentials))
 	if err != nil {
@@ -1693,7 +1746,7 @@ func (r *accountRepository) SetGrokOAuthRefreshErrorIfCredentialsUnchanged(
 	if r == nil || r.sql == nil {
 		return false, errors.New("account repository SQL executor is not configured")
 	}
-	expectedJSON, err := json.Marshal(normalizeJSONMap(expectedCredentials))
+	expectedJSON, err := service.MarshalExpectedAccountCredentials(normalizeJSONMap(expectedCredentials))
 	if err != nil {
 		return false, err
 	}
@@ -1754,7 +1807,7 @@ func (r *accountRepository) SetGrokOAuthRefreshTempUnschedulableIfCredentialsUnc
 	if r == nil || r.sql == nil {
 		return false, errors.New("account repository SQL executor is not configured")
 	}
-	expectedJSON, err := json.Marshal(normalizeJSONMap(expectedCredentials))
+	expectedJSON, err := service.MarshalExpectedAccountCredentials(normalizeJSONMap(expectedCredentials))
 	if err != nil {
 		return false, err
 	}
@@ -1994,6 +2047,14 @@ func (r *accountRepository) BindGroups(ctx context.Context, accountID int64, gro
 		return err
 	}
 
+	entity, loadErr := txClient.Account.Get(ctx, accountID)
+	if loadErr != nil {
+		return loadErr
+	}
+	if err := validateAccountGroupOwnership(ctx, txClient, accountEntityToService(entity), groupIDs); err != nil {
+		return err
+	}
+
 	if _, err := txClient.AccountGroup.Delete().Where(dbaccountgroup.AccountIDEQ(accountID)).Exec(ctx); err != nil {
 		return err
 	}
@@ -2031,6 +2092,9 @@ func (r *accountRepository) BindGroups(ctx context.Context, accountID int64, gro
 }
 
 func (r *accountRepository) ListSchedulable(ctx context.Context) ([]service.Account, error) {
+	if accounts, private := service.PrivateResourceCandidates(ctx, nil); private {
+		return accounts, nil
+	}
 	accounts, err := r.schedulableAccountsQuery(time.Now()).All(ctx)
 	if err != nil {
 		return nil, err
@@ -2068,6 +2132,7 @@ func (r *accountRepository) ListSchedulableAccountLoads(ctx context.Context) ([]
 func (r *accountRepository) schedulableAccountsQuery(now time.Time) *dbent.AccountQuery {
 	return r.client.Account.Query().
 		Where(
+			dbaccount.OwnerUserIDIsNil(),
 			dbaccount.StatusEQ(service.StatusActive),
 			dbaccount.SchedulableEQ(true),
 			tempUnschedulablePredicate(),
@@ -2079,6 +2144,9 @@ func (r *accountRepository) schedulableAccountsQuery(now time.Time) *dbent.Accou
 }
 
 func (r *accountRepository) ListSchedulableByGroupID(ctx context.Context, groupID int64) ([]service.Account, error) {
+	if accounts, private := service.PrivateResourceCandidates(ctx, nil); private {
+		return accounts, nil
+	}
 	return r.queryAccountsByGroup(ctx, groupID, accountGroupQueryOptions{
 		status:      service.StatusActive,
 		schedulable: true,
@@ -2125,7 +2193,7 @@ func (r *accountRepository) ListSchedulableCapacityByGroupIDs(ctx context.Contex
 		FROM account_groups ag
 		JOIN accounts a ON a.id = ag.account_id
 		WHERE ag.group_id = ANY($1)
-			AND a.deleted_at IS NULL
+			AND a.deleted_at IS NULL AND a.owner_user_id IS NULL
 			AND a.status = $2
 			AND a.schedulable = TRUE
 			AND (a.temp_unschedulable_until IS NULL OR a.temp_unschedulable_until <= $3)
@@ -2170,10 +2238,14 @@ func (r *accountRepository) ListSchedulableCapacityByGroupIDs(ctx context.Contex
 }
 
 func (r *accountRepository) ListSchedulableByPlatform(ctx context.Context, platform string) ([]service.Account, error) {
+	if accounts, private := service.PrivateResourceCandidates(ctx, []string{platform}); private {
+		return accounts, nil
+	}
 	now := time.Now()
 	accounts, err := r.client.Account.Query().
 		Where(
 			dbaccount.PlatformEQ(platform),
+			dbaccount.OwnerUserIDIsNil(),
 			dbaccount.StatusEQ(service.StatusActive),
 			dbaccount.SchedulableEQ(true),
 			tempUnschedulablePredicate(),
@@ -2190,6 +2262,9 @@ func (r *accountRepository) ListSchedulableByPlatform(ctx context.Context, platf
 }
 
 func (r *accountRepository) ListSchedulableByGroupIDAndPlatform(ctx context.Context, groupID int64, platform string) ([]service.Account, error) {
+	if accounts, private := service.PrivateResourceCandidates(ctx, []string{platform}); private {
+		return accounts, nil
+	}
 	// 单平台查询复用多平台逻辑，保持过滤条件与排序策略一致。
 	return r.queryAccountsByGroup(ctx, groupID, accountGroupQueryOptions{
 		status:      service.StatusActive,
@@ -2199,6 +2274,9 @@ func (r *accountRepository) ListSchedulableByGroupIDAndPlatform(ctx context.Cont
 }
 
 func (r *accountRepository) ListSchedulableByPlatforms(ctx context.Context, platforms []string) ([]service.Account, error) {
+	if accounts, private := service.PrivateResourceCandidates(ctx, platforms); private {
+		return accounts, nil
+	}
 	if len(platforms) == 0 {
 		return nil, nil
 	}
@@ -2208,6 +2286,7 @@ func (r *accountRepository) ListSchedulableByPlatforms(ctx context.Context, plat
 	accounts, err := r.client.Account.Query().
 		Where(
 			dbaccount.PlatformIn(platforms...),
+			dbaccount.OwnerUserIDIsNil(),
 			dbaccount.StatusEQ(service.StatusActive),
 			dbaccount.SchedulableEQ(true),
 			tempUnschedulablePredicate(),
@@ -2224,10 +2303,14 @@ func (r *accountRepository) ListSchedulableByPlatforms(ctx context.Context, plat
 }
 
 func (r *accountRepository) ListSchedulableUngroupedByPlatform(ctx context.Context, platform string) ([]service.Account, error) {
+	if accounts, private := service.PrivateResourceCandidates(ctx, []string{platform}); private {
+		return accounts, nil
+	}
 	now := time.Now()
 	accounts, err := r.client.Account.Query().
 		Where(
 			dbaccount.PlatformEQ(platform),
+			dbaccount.OwnerUserIDIsNil(),
 			dbaccount.StatusEQ(service.StatusActive),
 			dbaccount.SchedulableEQ(true),
 			dbaccount.Not(dbaccount.HasAccountGroups()),
@@ -2245,6 +2328,9 @@ func (r *accountRepository) ListSchedulableUngroupedByPlatform(ctx context.Conte
 }
 
 func (r *accountRepository) ListSchedulableUngroupedByPlatforms(ctx context.Context, platforms []string) ([]service.Account, error) {
+	if accounts, private := service.PrivateResourceCandidates(ctx, platforms); private {
+		return accounts, nil
+	}
 	if len(platforms) == 0 {
 		return nil, nil
 	}
@@ -2252,6 +2338,7 @@ func (r *accountRepository) ListSchedulableUngroupedByPlatforms(ctx context.Cont
 	accounts, err := r.client.Account.Query().
 		Where(
 			dbaccount.PlatformIn(platforms...),
+			dbaccount.OwnerUserIDIsNil(),
 			dbaccount.StatusEQ(service.StatusActive),
 			dbaccount.SchedulableEQ(true),
 			dbaccount.Not(dbaccount.HasAccountGroups()),
@@ -2269,6 +2356,9 @@ func (r *accountRepository) ListSchedulableUngroupedByPlatforms(ctx context.Cont
 }
 
 func (r *accountRepository) ListSchedulableByGroupIDAndPlatforms(ctx context.Context, groupID int64, platforms []string) ([]service.Account, error) {
+	if accounts, private := service.PrivateResourceCandidates(ctx, platforms); private {
+		return accounts, nil
+	}
 	if len(platforms) == 0 {
 		return nil, nil
 	}
@@ -2290,6 +2380,9 @@ func (r *accountRepository) ListModelAvailabilityCandidates(
 	platforms []string,
 	includeGrouped bool,
 ) ([]service.Account, error) {
+	if accounts, private := service.PrivateResourceCandidates(ctx, platforms); private {
+		return accounts, nil
+	}
 	if len(platforms) == 0 {
 		return []service.Account{}, nil
 	}
@@ -2303,6 +2396,7 @@ func (r *accountRepository) ListModelAvailabilityCandidates(
 	}
 
 	preds := []dbpredicate.Account{
+		dbaccount.OwnerUserIDIsNil(),
 		dbaccount.StatusEQ(service.StatusActive),
 		dbaccount.SchedulableEQ(true),
 		dbaccount.PlatformIn(platforms...),
@@ -2916,7 +3010,7 @@ func (r *accountRepository) updateUpstreamBillingProbeSnapshotInTx(
 	if err != nil {
 		return err
 	}
-	credentials, err := json.Marshal(account.Credentials)
+	credentials, err := service.MarshalExpectedAccountCredentials(account.Credentials)
 	if err != nil {
 		return err
 	}
@@ -3282,6 +3376,9 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 	setClauses = append(setClauses, "updated_at = NOW()")
 
 	whereClause := " WHERE id = ANY($" + itoa(idx) + ") AND deleted_at IS NULL"
+	if len(updates.Credentials) > 0 {
+		whereClause += " AND owner_user_id IS NULL"
+	}
 	args = append(args, pq.Array(ids))
 	idx++
 	if updates.ProbeEnabled != nil {
@@ -3370,7 +3467,7 @@ func (r *accountRepository) queryAccountsByGroup(ctx context.Context, groupID in
 
 	// 通过 account_groups 中间表查询账号，并按需叠加状态/平台/调度能力过滤。
 	preds := make([]dbpredicate.Account, 0, 6)
-	preds = append(preds, dbaccount.DeletedAtIsNil())
+	preds = append(preds, dbaccount.DeletedAtIsNil(), dbaccount.OwnerUserIDIsNil())
 	if opts.status != "" {
 		preds = append(preds, dbaccount.StatusEQ(opts.status))
 	}
@@ -3456,7 +3553,7 @@ func (r *accountRepository) accountsToService(ctx context.Context, accounts []*d
 
 	outAccounts := make([]service.Account, 0, len(accounts))
 	for _, acc := range accounts {
-		out := accountEntityToService(acc)
+		out := r.decodePrivateAccount(accountEntityToService(acc))
 		if out == nil {
 			continue
 		}
@@ -3681,6 +3778,7 @@ func accountEntityToService(m *dbent.Account) *service.Account {
 	rateMultiplier := m.RateMultiplier
 
 	return &service.Account{
+		OwnerUserID:             m.OwnerUserID,
 		ID:                      m.ID,
 		Name:                    m.Name,
 		Notes:                   m.Notes,
@@ -4144,7 +4242,7 @@ func (r *accountRepository) ListShadowsByParent(ctx context.Context, parentID in
 	}
 	out := make([]*service.Account, 0, len(rows))
 	for _, m := range rows {
-		out = append(out, accountEntityToService(m))
+		out = append(out, r.decodePrivateAccount(accountEntityToService(m)))
 	}
 	return out, nil
 }

@@ -43,7 +43,9 @@ func WithForwardGeminiSession(groupID int64, sessionHash string) ForwardGeminiOp
 }
 
 func (s *AntigravityGatewayService) ForwardGemini(ctx context.Context, c *gin.Context, account *svc_contracts.Account, originalModel string, action string, stream bool, body []byte, isStickySession bool, options ...ForwardGeminiOption) (*ForwardResult, error) {
-
+	if err := RevalidatePrivateResource(ctx, s.InternalAccountRepo, account); err != nil {
+		return nil, err
+	}
 	BeginUpstreamResponseModelObservation(c)
 	startTime := time.Now()
 	forwardOpts := ForwardGeminiOptions{}
