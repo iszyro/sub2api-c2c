@@ -1,0 +1,143 @@
+package gateway_test
+
+import (
+	context "context"
+	svc_contracts "github.com/Wei-Shaw/sub2api/internal/service/contracts"
+	svc_gateway "github.com/Wei-Shaw/sub2api/internal/service/gateway"
+	strings "strings"
+	testing "testing"
+	time "time"
+)
+
+func TestCollectSelectionFailureStats(t *testing.T) {
+	svc := &svc_gateway.GatewayService{}
+	model := "gpt-5.4"
+	resetAt := time.Now().Add(2 * time.Minute).Format(time.RFC3339)
+
+	accounts := []svc_contracts.Account{
+		// excluded
+		{
+			ID:          1,
+			Platform:    svc_contracts.PlatformOpenAI,
+			Status:      svc_contracts.StatusActive,
+			Schedulable: true,
+		},
+		// unschedulable
+		{
+			ID:          2,
+			Platform:    svc_contracts.PlatformOpenAI,
+			Status:      svc_contracts.StatusActive,
+			Schedulable: false,
+		},
+		// platform filtered
+		{
+			ID:          3,
+			Platform:    svc_contracts.PlatformAntigravity,
+			Status:      svc_contracts.StatusActive,
+			Schedulable: true,
+		},
+		// model unsupported
+		{
+			ID:          4,
+			Platform:    svc_contracts.PlatformOpenAI,
+			Status:      svc_contracts.StatusActive,
+			Schedulable: true,
+			Credentials: map[string]any{
+				"model_mapping": map[string]any{
+					"gpt-image": "gpt-image",
+				},
+			},
+		},
+		// model rate limited
+		{
+			ID:          5,
+			Platform:    svc_contracts.PlatformOpenAI,
+			Status:      svc_contracts.StatusActive,
+			Schedulable: true,
+			Extra: map[string]any{
+				"model_rate_limits": map[string]any{
+					model: map[string]any{
+						"rate_limit_reset_at": resetAt,
+					},
+				},
+			},
+		},
+		// eligible
+		{
+			ID:          6,
+			Platform:    svc_contracts.PlatformOpenAI,
+			Status:      svc_contracts.StatusActive,
+			Schedulable: true,
+		},
+	}
+
+	excluded := map[int64]struct{}{1: {}}
+	stats := svc.CollectSelectionFailureStats(context.Background(), accounts, model, svc_contracts.PlatformOpenAI, excluded, false)
+
+	if stats.Total != 6 {
+		t.Fatalf("total=%d want=6", stats.Total)
+	}
+	if stats.Excluded != 1 {
+		t.Fatalf("excluded=%d want=1", stats.Excluded)
+	}
+	if stats.Unschedulable != 1 {
+		t.Fatalf("unschedulable=%d want=1", stats.Unschedulable)
+	}
+	if stats.PlatformFiltered != 1 {
+		t.Fatalf("platform_filtered=%d want=1", stats.PlatformFiltered)
+	}
+	if stats.ModelUnsupported != 1 {
+		t.Fatalf("model_unsupported=%d want=1", stats.ModelUnsupported)
+	}
+	if stats.ModelRateLimited != 1 {
+		t.Fatalf("model_rate_limited=%d want=1", stats.ModelRateLimited)
+	}
+	if stats.Eligible != 1 {
+		t.Fatalf("eligible=%d want=1", stats.Eligible)
+	}
+}
+
+func TestDiagnoseSelectionFailure_UnschedulableDetail(t *testing.T) {
+	svc := &svc_gateway.GatewayService{}
+	acc := &svc_contracts.Account{
+		ID:          7,
+		Platform:    svc_contracts.PlatformOpenAI,
+		Status:      svc_contracts.StatusActive,
+		Schedulable: false,
+	}
+
+	diagnosis := svc.DiagnoseSelectionFailure(context.Background(), acc, "gpt-5.4", svc_contracts.PlatformOpenAI, map[int64]struct{}{}, false)
+	if diagnosis.Category != "unschedulable" {
+		t.Fatalf("category=%s want=unschedulable", diagnosis.Category)
+	}
+	if diagnosis.Detail != "generic_unschedulable" {
+		t.Fatalf("detail=%s want=generic_unschedulable", diagnosis.Detail)
+	}
+}
+
+func TestDiagnoseSelectionFailure_ModelRateLimitedDetail(t *testing.T) {
+	svc := &svc_gateway.GatewayService{}
+	model := "gpt-5.4"
+	resetAt := time.Now().Add(2 * time.Minute).UTC().Format(time.RFC3339)
+	acc := &svc_contracts.Account{
+		ID:          8,
+		Platform:    svc_contracts.PlatformOpenAI,
+		Status:      svc_contracts.StatusActive,
+		Schedulable: true,
+		Extra: map[string]any{
+			"model_rate_limits": map[string]any{
+				model: map[string]any{
+					"rate_limit_reset_at": resetAt,
+				},
+			},
+		},
+	}
+
+	diagnosis := svc.DiagnoseSelectionFailure(context.Background(), acc, model, svc_contracts.PlatformOpenAI, map[int64]struct{}{}, false)
+	if diagnosis.Category != "model_rate_limited" {
+		t.Fatalf("category=%s want=model_rate_limited", diagnosis.Category)
+	}
+	if !strings.Contains(diagnosis.Detail, "remaining=") {
+		t.Fatalf("detail=%s want contains remaining=", diagnosis.Detail)
+	}
+}

@@ -1,0 +1,145 @@
+// Compatibility facade for the extracted moderation domain.
+package service
+
+import (
+	svc_contracts "github.com/Wei-Shaw/sub2api/internal/service/contracts"
+
+	svc_moderation "github.com/Wei-Shaw/sub2api/internal/service/moderation"
+)
+
+const ContentModerationActionAllow = svc_moderation.ContentModerationActionAllow
+
+const ContentModerationActionBlock = svc_moderation.ContentModerationActionBlock
+
+const ContentModerationActionCyberPolicy = svc_moderation.ContentModerationActionCyberPolicy
+
+const ContentModerationActionError = svc_moderation.ContentModerationActionError
+
+const ContentModerationActionHashBlock = svc_moderation.ContentModerationActionHashBlock
+
+const ContentModerationActionKeywordBlock = svc_moderation.ContentModerationActionKeywordBlock
+
+const ContentModerationEngineOpenAI = svc_moderation.ContentModerationEngineOpenAI
+
+const ContentModerationEngineTypeSafe = svc_moderation.ContentModerationEngineTypeSafe
+
+const ContentModerationKeywordModeAPIOnly = svc_moderation.ContentModerationKeywordModeAPIOnly
+
+const ContentModerationKeywordModeKeywordAndAPI = svc_moderation.ContentModerationKeywordModeKeywordAndAPI
+
+const ContentModerationKeywordModeKeywordOnly = svc_moderation.ContentModerationKeywordModeKeywordOnly
+
+const ContentModerationModeCyberLogOnly = svc_moderation.ContentModerationModeCyberLogOnly
+
+const ContentModerationModeObserve = svc_moderation.ContentModerationModeObserve
+
+const ContentModerationModeOff = svc_moderation.ContentModerationModeOff
+
+const ContentModerationModePreBlock = svc_moderation.ContentModerationModePreBlock
+
+const ContentModerationModeRiskControlLogOnly = svc_moderation.ContentModerationModeRiskControlLogOnly
+
+const ContentModerationModelFilterAll = svc_moderation.ContentModerationModelFilterAll
+
+const ContentModerationModelFilterExclude = svc_moderation.ContentModerationModelFilterExclude
+
+const ContentModerationModelFilterInclude = svc_moderation.ContentModerationModelFilterInclude
+
+const ContentModerationProtocolAnthropicMessages = svc_moderation.ContentModerationProtocolAnthropicMessages
+
+const ContentModerationProtocolGemini = svc_moderation.ContentModerationProtocolGemini
+
+const ContentModerationProtocolOpenAIChat = svc_moderation.ContentModerationProtocolOpenAIChat
+
+const ContentModerationProtocolOpenAIImages = svc_moderation.ContentModerationProtocolOpenAIImages
+
+const ContentModerationProtocolOpenAIResponses = svc_moderation.ContentModerationProtocolOpenAIResponses
+
+const ContentModerationProtocolTypeSafeSystemOne = svc_moderation.ContentModerationProtocolTypeSafeSystemOne
+
+const NotificationEmailEventContentModerationDisabled = svc_moderation.NotificationEmailEventContentModerationDisabled
+
+const NotificationEmailEventContentModerationViolation = svc_moderation.NotificationEmailEventContentModerationViolation
+
+const NotificationEmailEventCyberPolicyNotice = svc_moderation.NotificationEmailEventCyberPolicyNotice
+
+const TypeSafeModerationRulesVersion = svc_moderation.TypeSafeModerationRulesVersion
+
+func ContentModerationCategories() []string { return svc_moderation.ContentModerationCategories() }
+
+func ContentModerationDefaultThresholds() map[string]float64 {
+	return svc_moderation.ContentModerationDefaultThresholds()
+}
+
+func ExtractContentModerationInput(protocol string, body []byte) svc_moderation.ContentModerationInput {
+	return svc_moderation.ExtractContentModerationInput(protocol, body)
+}
+
+func ExtractContentModerationText(protocol string, body []byte) string {
+	return svc_moderation.ExtractContentModerationText(protocol, body)
+}
+
+func NewContentModerationService(
+	settingRepo svc_contracts.SettingRepository,
+	repo svc_moderation.ContentModerationRepository,
+	hashCache svc_moderation.ContentModerationHashCache,
+	groupRepo svc_contracts.GroupRepository,
+	userRepo svc_contracts.UserRepository,
+	proxyRepo svc_contracts.ProxyRepository,
+	authCacheInvalidator svc_contracts.APIKeyAuthCacheInvalidator,
+	emailService *svc_contracts.EmailService,
+) *svc_moderation.ContentModerationService {
+	return svc_moderation.NewContentModerationService(settingRepo, repo, hashCache, groupRepo, userRepo, proxyRepo, authCacheInvalidator, emailService)
+}
+
+type ContentModerationAPIKeyLoad = svc_moderation.ContentModerationAPIKeyLoad
+
+type ContentModerationAPIKeyStatus = svc_moderation.ContentModerationAPIKeyStatus
+
+type ContentModerationCheckInput = svc_moderation.ContentModerationCheckInput
+
+type ContentModerationCleanupResult = svc_moderation.ContentModerationCleanupResult
+
+type ContentModerationClearHashesResult = svc_moderation.ContentModerationClearHashesResult
+
+type ContentModerationConfig = svc_moderation.ContentModerationConfig
+
+type ContentModerationConfigView = svc_moderation.ContentModerationConfigView
+
+type ContentModerationDecision = svc_moderation.ContentModerationDecision
+
+type ContentModerationDeleteHashResult = svc_moderation.ContentModerationDeleteHashResult
+
+type ContentModerationEngineConfig = svc_moderation.ContentModerationEngineConfig
+
+type ContentModerationEngineMeta = svc_moderation.ContentModerationEngineMeta
+
+type ContentModerationHashCache = svc_moderation.ContentModerationHashCache
+
+type ContentModerationInput = svc_moderation.ContentModerationInput
+
+type ContentModerationLog = svc_moderation.ContentModerationLog
+
+type ContentModerationLogFilter = svc_moderation.ContentModerationLogFilter
+
+type ContentModerationModelFilter = svc_moderation.ContentModerationModelFilter
+
+type ContentModerationRepository = svc_moderation.ContentModerationRepository
+
+type ContentModerationRuntimeStatus = svc_moderation.ContentModerationRuntimeStatus
+
+type ContentModerationService = svc_moderation.ContentModerationService
+
+type ContentModerationTestAuditResult = svc_moderation.ContentModerationTestAuditResult
+
+type ContentModerationUnbanUserResult = svc_moderation.ContentModerationUnbanUserResult
+
+type CyberPolicyRecordInput = svc_moderation.CyberPolicyRecordInput
+
+type TestContentModerationAPIKeysInput = svc_moderation.TestContentModerationAPIKeysInput
+
+type TestContentModerationAPIKeysResult = svc_moderation.TestContentModerationAPIKeysResult
+
+type UpdateContentModerationConfigInput = svc_moderation.UpdateContentModerationConfigInput
+
+type UpdateContentModerationEngineInput = svc_moderation.UpdateContentModerationEngineInput

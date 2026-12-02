@@ -1,18 +1,18 @@
 package service
 
 import (
-	"errors"
-	"testing"
-	"time"
-
-	"github.com/zeromicro/go-zero/core/collection"
+	errors "errors"
+	svc_orchestration "github.com/Wei-Shaw/sub2api/internal/service/orchestration"
+	collection "github.com/zeromicro/go-zero/core/collection"
+	testing "testing"
+	time "time"
 )
 
 func TestProvideTimingWheelService_ReturnsError(t *testing.T) {
-	original := newTimingWheel
-	t.Cleanup(func() { newTimingWheel = original })
+	original := svc_orchestration.NewTimingWheel
+	t.Cleanup(func() { svc_orchestration.NewTimingWheel = original })
 
-	newTimingWheel = func(_ time.Duration, _ int, _ collection.Execute) (*collection.TimingWheel, error) {
+	svc_orchestration.NewTimingWheel = func(_ time.Duration, _ int, _ collection.Execute) (*collection.TimingWheel, error) {
 		return nil, errors.New("boom")
 	}
 

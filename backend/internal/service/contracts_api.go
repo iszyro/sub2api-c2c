@@ -1,0 +1,1688 @@
+// Compatibility facade for the extracted contracts domain.
+package service
+
+import (
+	context "context"
+
+	svc_contracts "github.com/Wei-Shaw/sub2api/internal/service/contracts"
+
+	gin "github.com/gin-gonic/gin"
+
+	_ "image/gif"
+
+	_ "image/png"
+
+	http "net/http"
+
+	time "time"
+)
+
+const APIProtocolAdaptive = svc_contracts.APIProtocolAdaptive
+
+const APIProtocolAnthropic = svc_contracts.APIProtocolAnthropic
+
+const APIProtocolChatCompletions = svc_contracts.APIProtocolChatCompletions
+
+const APIProtocolResponses = svc_contracts.APIProtocolResponses
+
+const AccountExtraUpstreamRequestIDHeader = svc_contracts.AccountExtraUpstreamRequestIDHeader
+
+const AccountTestModeGrokImage = svc_contracts.AccountTestModeGrokImage
+
+const AccountTestModeGrokRealtime = svc_contracts.AccountTestModeGrokRealtime
+
+const AccountTestModeGrokSTT = svc_contracts.AccountTestModeGrokSTT
+
+const AccountTestModeGrokSearch = svc_contracts.AccountTestModeGrokSearch
+
+const AccountTestModeGrokTTS = svc_contracts.AccountTestModeGrokTTS
+
+const AccountTestModeGrokText = svc_contracts.AccountTestModeGrokText
+
+const AccountTestModeGrokVideo = svc_contracts.AccountTestModeGrokVideo
+
+const AccountTypeAPIKey = svc_contracts.AccountTypeAPIKey
+
+const AccountTypeBedrock = svc_contracts.AccountTypeBedrock
+
+const AccountTypeOAuth = svc_contracts.AccountTypeOAuth
+
+const AccountTypeServiceAccount = svc_contracts.AccountTypeServiceAccount
+
+const AccountTypeSetupToken = svc_contracts.AccountTypeSetupToken
+
+const AccountTypeUpstream = svc_contracts.AccountTypeUpstream
+
+const AdminRechargeRebateEnabledDefault = svc_contracts.AdminRechargeRebateEnabledDefault
+
+const AffiliateEnabledDefault = svc_contracts.AffiliateEnabledDefault
+
+const AffiliateRebateDurationDaysDefault = svc_contracts.AffiliateRebateDurationDaysDefault
+
+const AffiliateRebateDurationDaysMax = svc_contracts.AffiliateRebateDurationDaysMax
+
+const AffiliateRebateFreezeHoursDefault = svc_contracts.AffiliateRebateFreezeHoursDefault
+
+const AffiliateRebateFreezeHoursMax = svc_contracts.AffiliateRebateFreezeHoursMax
+
+const AffiliateRebatePerInviteeCapDefault = svc_contracts.AffiliateRebatePerInviteeCapDefault
+
+const AffiliateRebateRateDefault = svc_contracts.AffiliateRebateRateDefault
+
+const AffiliateRebateRateMax = svc_contracts.AffiliateRebateRateMax
+
+const AffiliateRebateRateMin = svc_contracts.AffiliateRebateRateMin
+
+const AliyunCaptchaRegionCN = svc_contracts.AliyunCaptchaRegionCN
+
+const AliyunCaptchaRegionSGP = svc_contracts.AliyunCaptchaRegionSGP
+
+const AnthropicAPIKeyAuthSchemeAuthorizationBearer = svc_contracts.AnthropicAPIKeyAuthSchemeAuthorizationBearer
+
+const AntigravityPrivacySet = svc_contracts.AntigravityPrivacySet
+
+const BetaPolicyActionBlock = svc_contracts.BetaPolicyActionBlock
+
+const BetaPolicyActionFilter = svc_contracts.BetaPolicyActionFilter
+
+const BetaPolicyActionPass = svc_contracts.BetaPolicyActionPass
+
+const BetaPolicyScopeAPIKey = svc_contracts.BetaPolicyScopeAPIKey
+
+const BetaPolicyScopeAll = svc_contracts.BetaPolicyScopeAll
+
+const BetaPolicyScopeBedrock = svc_contracts.BetaPolicyScopeBedrock
+
+const BetaPolicyScopeOAuth = svc_contracts.BetaPolicyScopeOAuth
+
+const BillingModeImage = svc_contracts.BillingModeImage
+
+const BillingModePerRequest = svc_contracts.BillingModePerRequest
+
+const BillingModeToken = svc_contracts.BillingModeToken
+
+const BillingTypeBalance = svc_contracts.BillingTypeBalance
+
+const BillingTypeSubscription = svc_contracts.BillingTypeSubscription
+
+const CompositeRouteSourceAccount = svc_contracts.CompositeRouteSourceAccount
+
+const DefaultClineBaseURL = svc_contracts.DefaultClineBaseURL
+
+const DefaultCommandCodeBaseURL = svc_contracts.DefaultCommandCodeBaseURL
+
+const DefaultDeepseekBaseURL = svc_contracts.DefaultDeepseekBaseURL
+
+const DefaultGrokRealtimeDialTimeout = svc_contracts.DefaultGrokRealtimeDialTimeout
+
+const DefaultKimiCodingBaseURL = svc_contracts.DefaultKimiCodingBaseURL
+
+const DefaultKimiPayGBaseURL = svc_contracts.DefaultKimiPayGBaseURL
+
+const DefaultMiniMaxBaseURL = svc_contracts.DefaultMiniMaxBaseURL
+
+const DefaultOpenCodeGoBaseURL = svc_contracts.DefaultOpenCodeGoBaseURL
+
+const DefaultOpenCodeZenBaseURL = svc_contracts.DefaultOpenCodeZenBaseURL
+
+const DefaultZhipuCodingBaseURL = svc_contracts.DefaultZhipuCodingBaseURL
+
+const DefaultZhipuPayGBaseURL = svc_contracts.DefaultZhipuPayGBaseURL
+
+const GeminiTierAIStudioFree = svc_contracts.GeminiTierAIStudioFree
+
+const GeminiTierAIStudioPaid = svc_contracts.GeminiTierAIStudioPaid
+
+const GeminiTierGCPEnterprise = svc_contracts.GeminiTierGCPEnterprise
+
+const GeminiTierGCPStandard = svc_contracts.GeminiTierGCPStandard
+
+const GeminiTierGoogleAIPro = svc_contracts.GeminiTierGoogleAIPro
+
+const GeminiTierGoogleAIUltra = svc_contracts.GeminiTierGoogleAIUltra
+
+const GeminiTierGoogleOneFree = svc_contracts.GeminiTierGoogleOneFree
+
+const GrokFailureAuth = svc_contracts.GrokFailureAuth
+
+const GrokFailureBilling = svc_contracts.GrokFailureBilling
+
+const GrokFailureCompatibility = svc_contracts.GrokFailureCompatibility
+
+const GrokFailureEmptyUpstream = svc_contracts.GrokFailureEmptyUpstream
+
+const GrokFailureFreeUsage = svc_contracts.GrokFailureFreeUsage
+
+const GrokFailureModelCapacity = svc_contracts.GrokFailureModelCapacity
+
+const GrokFailureNone = svc_contracts.GrokFailureNone
+
+const GrokFailureRateLimit = svc_contracts.GrokFailureRateLimit
+
+const GrokFailureServer = svc_contracts.GrokFailureServer
+
+const GrokMediaEndpointImagesEdits = svc_contracts.GrokMediaEndpointImagesEdits
+
+const GrokMediaEndpointImagesGenerations = svc_contracts.GrokMediaEndpointImagesGenerations
+
+const GrokMediaEndpointVideoContent = svc_contracts.GrokMediaEndpointVideoContent
+
+const GrokMediaEndpointVideoStatus = svc_contracts.GrokMediaEndpointVideoStatus
+
+const GrokMediaEndpointVideosEdits = svc_contracts.GrokMediaEndpointVideosEdits
+
+const GrokMediaEndpointVideosExtensions = svc_contracts.GrokMediaEndpointVideosExtensions
+
+const GrokMediaEndpointVideosGenerations = svc_contracts.GrokMediaEndpointVideosGenerations
+
+const HTTPUpstreamProfileDefault = svc_contracts.HTTPUpstreamProfileDefault
+
+const HTTPUpstreamProfileGrok = svc_contracts.HTTPUpstreamProfileGrok
+
+const HTTPUpstreamProfileLongStream = svc_contracts.HTTPUpstreamProfileLongStream
+
+const HTTPUpstreamProfileOpenAI = svc_contracts.HTTPUpstreamProfileOpenAI
+
+const ImageBillingSize2K = svc_contracts.ImageBillingSize2K
+
+const ImageBillingSize4K = svc_contracts.ImageBillingSize4K
+
+const MaxRegistrationEmailBlacklistSize = svc_contracts.MaxRegistrationEmailBlacklistSize
+
+const MaxValidityDays = svc_contracts.MaxValidityDays
+
+const OllamaCloudUsageAutoRefreshExtraKey = svc_contracts.OllamaCloudUsageAutoRefreshExtraKey
+
+const OllamaCloudUsageSessionExtraKey = svc_contracts.OllamaCloudUsageSessionExtraKey
+
+const OllamaCloudUsageSnapshotExtraKey = svc_contracts.OllamaCloudUsageSnapshotExtraKey
+
+const OpenAIAutoResetCredit5hThresholdExtraKey = svc_contracts.OpenAIAutoResetCredit5hThresholdExtraKey
+
+const OpenAIAutoResetCredit7dThresholdExtraKey = svc_contracts.OpenAIAutoResetCredit7dThresholdExtraKey
+
+const OpenAIAutoResetCreditEnabledExtraKey = svc_contracts.OpenAIAutoResetCreditEnabledExtraKey
+
+const OpenAIAutoResetCreditStateExtraKey = svc_contracts.OpenAIAutoResetCreditStateExtraKey
+
+const OpenAIFastPolicyActionForcePriority = svc_contracts.OpenAIFastPolicyActionForcePriority
+
+const OpenAIFastTierAny = svc_contracts.OpenAIFastTierAny
+
+const OpenAIFastTierFlex = svc_contracts.OpenAIFastTierFlex
+
+const OpenAIFastTierMissing = svc_contracts.OpenAIFastTierMissing
+
+const OpenAIFastTierPriority = svc_contracts.OpenAIFastTierPriority
+
+const OpenAIFastTierUltrafast = svc_contracts.OpenAIFastTierUltrafast
+
+const OpenAIImagesCapabilityAPIKey = svc_contracts.OpenAIImagesCapabilityAPIKey
+
+const OpenAITTFTModeSemantic = svc_contracts.OpenAITTFTModeSemantic
+
+const OpenAITTFTModeVisible = svc_contracts.OpenAITTFTModeVisible
+
+const OpenCodeGoUsageAutoRefreshExtraKey = svc_contracts.OpenCodeGoUsageAutoRefreshExtraKey
+
+const OpenCodeGoUsageMinFetchInterval = svc_contracts.OpenCodeGoUsageMinFetchInterval
+
+const OpenCodeGoUsageSnapshotExtraKey = svc_contracts.OpenCodeGoUsageSnapshotExtraKey
+
+const PlatformAnthropic = svc_contracts.PlatformAnthropic
+
+const PlatformAntigravity = svc_contracts.PlatformAntigravity
+
+const PlatformCline = svc_contracts.PlatformCline
+
+const PlatformCommandCode = svc_contracts.PlatformCommandCode
+
+const PlatformComposite = svc_contracts.PlatformComposite
+
+const PlatformDeepseek = svc_contracts.PlatformDeepseek
+
+const PlatformGemini = svc_contracts.PlatformGemini
+
+const PlatformGrok = svc_contracts.PlatformGrok
+
+const PlatformKimi = svc_contracts.PlatformKimi
+
+const PlatformKiro = svc_contracts.PlatformKiro
+
+const PlatformMiniMax = svc_contracts.PlatformMiniMax
+
+const PlatformOpenAI = svc_contracts.PlatformOpenAI
+
+const PlatformOpenCodeGo = svc_contracts.PlatformOpenCodeGo
+
+const PlatformTypeSafe = svc_contracts.PlatformTypeSafe
+
+const PlatformZhipu = svc_contracts.PlatformZhipu
+
+const RateLimitWindow1d = svc_contracts.RateLimitWindow1d
+
+const RateLimitWindow5h = svc_contracts.RateLimitWindow5h
+
+const RateLimitWindow7d = svc_contracts.RateLimitWindow7d
+
+const ReasoningEffortMappingDeny = svc_contracts.ReasoningEffortMappingDeny
+
+const ReasoningEffortOverLimitDeny = svc_contracts.ReasoningEffortOverLimitDeny
+
+const ReasoningEffortOverLimitDowngrade = svc_contracts.ReasoningEffortOverLimitDowngrade
+
+const RedeemTypeAffiliateBalance = svc_contracts.RedeemTypeAffiliateBalance
+
+const RedeemTypeBalance = svc_contracts.RedeemTypeBalance
+
+const RedeemTypeConcurrency = svc_contracts.RedeemTypeConcurrency
+
+const RedeemTypeInvitation = svc_contracts.RedeemTypeInvitation
+
+const RedeemTypeSubscription = svc_contracts.RedeemTypeSubscription
+
+const RequestTypeCyberBlocked = svc_contracts.RequestTypeCyberBlocked
+
+const RequestTypeLive = svc_contracts.RequestTypeLive
+
+const RequestTypeStream = svc_contracts.RequestTypeStream
+
+const RequestTypeSync = svc_contracts.RequestTypeSync
+
+const RequestTypeUnknown = svc_contracts.RequestTypeUnknown
+
+const RequestTypeWSV2 = svc_contracts.RequestTypeWSV2
+
+const RoleAdmin = svc_contracts.RoleAdmin
+
+const RoleUser = svc_contracts.RoleUser
+
+const SettingKeyAPIKeyACLTrustForwardedIP = svc_contracts.SettingKeyAPIKeyACLTrustForwardedIP
+
+const SettingKeyAccountQuotaNotifyEmails = svc_contracts.SettingKeyAccountQuotaNotifyEmails
+
+const SettingKeyAccountQuotaNotifyEnabled = svc_contracts.SettingKeyAccountQuotaNotifyEnabled
+
+const SettingKeyAdminAPIKey = svc_contracts.SettingKeyAdminAPIKey
+
+const SettingKeyAffiliateAdminRechargeEnabled = svc_contracts.SettingKeyAffiliateAdminRechargeEnabled
+
+const SettingKeyAffiliateEnabled = svc_contracts.SettingKeyAffiliateEnabled
+
+const SettingKeyAffiliateRebateDurationDays = svc_contracts.SettingKeyAffiliateRebateDurationDays
+
+const SettingKeyAffiliateRebateFreezeHours = svc_contracts.SettingKeyAffiliateRebateFreezeHours
+
+const SettingKeyAffiliateRebatePerInviteeCap = svc_contracts.SettingKeyAffiliateRebatePerInviteeCap
+
+const SettingKeyAffiliateRebateRate = svc_contracts.SettingKeyAffiliateRebateRate
+
+const SettingKeyAliyunCaptchaAccessKeyID = svc_contracts.SettingKeyAliyunCaptchaAccessKeyID
+
+const SettingKeyAliyunCaptchaAccessKeySecret = svc_contracts.SettingKeyAliyunCaptchaAccessKeySecret
+
+const SettingKeyAliyunCaptchaEnabled = svc_contracts.SettingKeyAliyunCaptchaEnabled
+
+const SettingKeyAliyunCaptchaPrefix = svc_contracts.SettingKeyAliyunCaptchaPrefix
+
+const SettingKeyAliyunCaptchaRegion = svc_contracts.SettingKeyAliyunCaptchaRegion
+
+const SettingKeyAliyunCaptchaSceneID = svc_contracts.SettingKeyAliyunCaptchaSceneID
+
+const SettingKeyAllowUngroupedKeyScheduling = svc_contracts.SettingKeyAllowUngroupedKeyScheduling
+
+const SettingKeyAntigravityUserAgentVersion = svc_contracts.SettingKeyAntigravityUserAgentVersion
+
+const SettingKeyAuditLogRetentionDays = svc_contracts.SettingKeyAuditLogRetentionDays
+
+const SettingKeyAuthSourceDefaultDingTalkBalance = svc_contracts.SettingKeyAuthSourceDefaultDingTalkBalance
+
+const SettingKeyAuthSourceDefaultDingTalkConcurrency = svc_contracts.SettingKeyAuthSourceDefaultDingTalkConcurrency
+
+const SettingKeyAuthSourceDefaultDingTalkGrantOnFirstBind = svc_contracts.SettingKeyAuthSourceDefaultDingTalkGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultDingTalkGrantOnSignup = svc_contracts.SettingKeyAuthSourceDefaultDingTalkGrantOnSignup
+
+const SettingKeyAuthSourceDefaultDingTalkSubscriptions = svc_contracts.SettingKeyAuthSourceDefaultDingTalkSubscriptions
+
+const SettingKeyAuthSourceDefaultEmailBalance = svc_contracts.SettingKeyAuthSourceDefaultEmailBalance
+
+const SettingKeyAuthSourceDefaultEmailConcurrency = svc_contracts.SettingKeyAuthSourceDefaultEmailConcurrency
+
+const SettingKeyAuthSourceDefaultEmailGrantOnFirstBind = svc_contracts.SettingKeyAuthSourceDefaultEmailGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultEmailGrantOnSignup = svc_contracts.SettingKeyAuthSourceDefaultEmailGrantOnSignup
+
+const SettingKeyAuthSourceDefaultEmailSubscriptions = svc_contracts.SettingKeyAuthSourceDefaultEmailSubscriptions
+
+const SettingKeyAuthSourceDefaultGitHubBalance = svc_contracts.SettingKeyAuthSourceDefaultGitHubBalance
+
+const SettingKeyAuthSourceDefaultGitHubConcurrency = svc_contracts.SettingKeyAuthSourceDefaultGitHubConcurrency
+
+const SettingKeyAuthSourceDefaultGitHubGrantOnFirstBind = svc_contracts.SettingKeyAuthSourceDefaultGitHubGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultGitHubGrantOnSignup = svc_contracts.SettingKeyAuthSourceDefaultGitHubGrantOnSignup
+
+const SettingKeyAuthSourceDefaultGitHubSubscriptions = svc_contracts.SettingKeyAuthSourceDefaultGitHubSubscriptions
+
+const SettingKeyAuthSourceDefaultGoogleBalance = svc_contracts.SettingKeyAuthSourceDefaultGoogleBalance
+
+const SettingKeyAuthSourceDefaultGoogleConcurrency = svc_contracts.SettingKeyAuthSourceDefaultGoogleConcurrency
+
+const SettingKeyAuthSourceDefaultGoogleGrantOnFirstBind = svc_contracts.SettingKeyAuthSourceDefaultGoogleGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultGoogleGrantOnSignup = svc_contracts.SettingKeyAuthSourceDefaultGoogleGrantOnSignup
+
+const SettingKeyAuthSourceDefaultGoogleSubscriptions = svc_contracts.SettingKeyAuthSourceDefaultGoogleSubscriptions
+
+const SettingKeyAuthSourceDefaultLinuxDoBalance = svc_contracts.SettingKeyAuthSourceDefaultLinuxDoBalance
+
+const SettingKeyAuthSourceDefaultLinuxDoConcurrency = svc_contracts.SettingKeyAuthSourceDefaultLinuxDoConcurrency
+
+const SettingKeyAuthSourceDefaultLinuxDoGrantOnFirstBind = svc_contracts.SettingKeyAuthSourceDefaultLinuxDoGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultLinuxDoGrantOnSignup = svc_contracts.SettingKeyAuthSourceDefaultLinuxDoGrantOnSignup
+
+const SettingKeyAuthSourceDefaultLinuxDoSubscriptions = svc_contracts.SettingKeyAuthSourceDefaultLinuxDoSubscriptions
+
+const SettingKeyAuthSourceDefaultOIDCBalance = svc_contracts.SettingKeyAuthSourceDefaultOIDCBalance
+
+const SettingKeyAuthSourceDefaultOIDCConcurrency = svc_contracts.SettingKeyAuthSourceDefaultOIDCConcurrency
+
+const SettingKeyAuthSourceDefaultOIDCGrantOnFirstBind = svc_contracts.SettingKeyAuthSourceDefaultOIDCGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultOIDCGrantOnSignup = svc_contracts.SettingKeyAuthSourceDefaultOIDCGrantOnSignup
+
+const SettingKeyAuthSourceDefaultOIDCSubscriptions = svc_contracts.SettingKeyAuthSourceDefaultOIDCSubscriptions
+
+const SettingKeyAuthSourceDefaultWeChatBalance = svc_contracts.SettingKeyAuthSourceDefaultWeChatBalance
+
+const SettingKeyAuthSourceDefaultWeChatConcurrency = svc_contracts.SettingKeyAuthSourceDefaultWeChatConcurrency
+
+const SettingKeyAuthSourceDefaultWeChatGrantOnFirstBind = svc_contracts.SettingKeyAuthSourceDefaultWeChatGrantOnFirstBind
+
+const SettingKeyAuthSourceDefaultWeChatGrantOnSignup = svc_contracts.SettingKeyAuthSourceDefaultWeChatGrantOnSignup
+
+const SettingKeyAuthSourceDefaultWeChatSubscriptions = svc_contracts.SettingKeyAuthSourceDefaultWeChatSubscriptions
+
+const SettingKeyAvailableChannelsEnabled = svc_contracts.SettingKeyAvailableChannelsEnabled
+
+const SettingKeyBackendModeEnabled = svc_contracts.SettingKeyBackendModeEnabled
+
+const SettingKeyBalanceLowNotifyEnabled = svc_contracts.SettingKeyBalanceLowNotifyEnabled
+
+const SettingKeyBalanceLowNotifyRechargeURL = svc_contracts.SettingKeyBalanceLowNotifyRechargeURL
+
+const SettingKeyBalanceLowNotifyThreshold = svc_contracts.SettingKeyBalanceLowNotifyThreshold
+
+const SettingKeyBetaPolicySettings = svc_contracts.SettingKeyBetaPolicySettings
+
+const SettingKeyChannelMonitorDefaultIntervalSeconds = svc_contracts.SettingKeyChannelMonitorDefaultIntervalSeconds
+
+const SettingKeyChannelMonitorEnabled = svc_contracts.SettingKeyChannelMonitorEnabled
+
+const SettingKeyChannelMonitorHideThroughput = svc_contracts.SettingKeyChannelMonitorHideThroughput
+
+const SettingKeyChannelMonitorHideUserRanking = svc_contracts.SettingKeyChannelMonitorHideUserRanking
+
+const SettingKeyChannelMonitorMode = svc_contracts.SettingKeyChannelMonitorMode
+
+const SettingKeyChannelMonitorShowQuota = svc_contracts.SettingKeyChannelMonitorShowQuota
+
+const SettingKeyClaudeCodeClientVersion = svc_contracts.SettingKeyClaudeCodeClientVersion
+
+const SettingKeyClaudeCodeClientVersionSynced = svc_contracts.SettingKeyClaudeCodeClientVersionSynced
+
+const SettingKeyClaudeCodeVersionAutoSyncEnabled = svc_contracts.SettingKeyClaudeCodeVersionAutoSyncEnabled
+
+const SettingKeyClaudeOAuthSystemPrompt = svc_contracts.SettingKeyClaudeOAuthSystemPrompt
+
+const SettingKeyClaudeOAuthSystemPromptBlocks = svc_contracts.SettingKeyClaudeOAuthSystemPromptBlocks
+
+const SettingKeyCodexCLIOnlyAllowAppServerClients = svc_contracts.SettingKeyCodexCLIOnlyAllowAppServerClients
+
+const SettingKeyCodexCLIOnlyAllowBodyEngineFingerprint = svc_contracts.SettingKeyCodexCLIOnlyAllowBodyEngineFingerprint
+
+const SettingKeyCodexCLIOnlyBlacklist = svc_contracts.SettingKeyCodexCLIOnlyBlacklist
+
+const SettingKeyCodexCLIOnlyEngineFingerprintSignals = svc_contracts.SettingKeyCodexCLIOnlyEngineFingerprintSignals
+
+const SettingKeyCodexCLIOnlyWhitelist = svc_contracts.SettingKeyCodexCLIOnlyWhitelist
+
+const SettingKeyCompactHomeEnabled = svc_contracts.SettingKeyCompactHomeEnabled
+
+const SettingKeyContactInfo = svc_contracts.SettingKeyContactInfo
+
+const SettingKeyContentModerationConfig = svc_contracts.SettingKeyContentModerationConfig
+
+const SettingKeyCustomEndpoints = svc_contracts.SettingKeyCustomEndpoints
+
+const SettingKeyCustomMenuItems = svc_contracts.SettingKeyCustomMenuItems
+
+const SettingKeyCyberPolicyUserAllowlist = svc_contracts.SettingKeyCyberPolicyUserAllowlist
+
+const SettingKeyCyberSessionBlockEnabled = svc_contracts.SettingKeyCyberSessionBlockEnabled
+
+const SettingKeyCyberSessionBlockTTLSeconds = svc_contracts.SettingKeyCyberSessionBlockTTLSeconds
+
+const SettingKeyDefaultBalance = svc_contracts.SettingKeyDefaultBalance
+
+const SettingKeyDefaultConcurrency = svc_contracts.SettingKeyDefaultConcurrency
+
+const SettingKeyDefaultSubscriptions = svc_contracts.SettingKeyDefaultSubscriptions
+
+const SettingKeyDefaultUserRPMLimit = svc_contracts.SettingKeyDefaultUserRPMLimit
+
+const SettingKeyDingTalkConnectBypassRegistration = svc_contracts.SettingKeyDingTalkConnectBypassRegistration
+
+const SettingKeyDingTalkConnectClientID = svc_contracts.SettingKeyDingTalkConnectClientID
+
+const SettingKeyDingTalkConnectClientSecret = svc_contracts.SettingKeyDingTalkConnectClientSecret
+
+const SettingKeyDingTalkConnectCorpRestrictionPolicy = svc_contracts.SettingKeyDingTalkConnectCorpRestrictionPolicy
+
+const SettingKeyDingTalkConnectEnabled = svc_contracts.SettingKeyDingTalkConnectEnabled
+
+const SettingKeyDingTalkConnectInternalCorpID = svc_contracts.SettingKeyDingTalkConnectInternalCorpID
+
+const SettingKeyDingTalkConnectRedirectURL = svc_contracts.SettingKeyDingTalkConnectRedirectURL
+
+const SettingKeyDingTalkConnectSyncCorpEmail = svc_contracts.SettingKeyDingTalkConnectSyncCorpEmail
+
+const SettingKeyDingTalkConnectSyncCorpEmailAttrKey = svc_contracts.SettingKeyDingTalkConnectSyncCorpEmailAttrKey
+
+const SettingKeyDingTalkConnectSyncCorpEmailAttrName = svc_contracts.SettingKeyDingTalkConnectSyncCorpEmailAttrName
+
+const SettingKeyDingTalkConnectSyncDept = svc_contracts.SettingKeyDingTalkConnectSyncDept
+
+const SettingKeyDingTalkConnectSyncDeptAttrKey = svc_contracts.SettingKeyDingTalkConnectSyncDeptAttrKey
+
+const SettingKeyDingTalkConnectSyncDeptAttrName = svc_contracts.SettingKeyDingTalkConnectSyncDeptAttrName
+
+const SettingKeyDingTalkConnectSyncDisplayName = svc_contracts.SettingKeyDingTalkConnectSyncDisplayName
+
+const SettingKeyDingTalkConnectSyncDisplayNameAttrKey = svc_contracts.SettingKeyDingTalkConnectSyncDisplayNameAttrKey
+
+const SettingKeyDingTalkConnectSyncDisplayNameAttrName = svc_contracts.SettingKeyDingTalkConnectSyncDisplayNameAttrName
+
+const SettingKeyDocURL = svc_contracts.SettingKeyDocURL
+
+const SettingKeyEmailVerifyEnabled = svc_contracts.SettingKeyEmailVerifyEnabled
+
+const SettingKeyEnableAnthropicCacheTTL1hInjection = svc_contracts.SettingKeyEnableAnthropicCacheTTL1hInjection
+
+const SettingKeyEnableCCHSigning = svc_contracts.SettingKeyEnableCCHSigning
+
+const SettingKeyEnableClaudeOAuthSystemPromptInjection = svc_contracts.SettingKeyEnableClaudeOAuthSystemPromptInjection
+
+const SettingKeyEnableClientDatelineNormalization = svc_contracts.SettingKeyEnableClientDatelineNormalization
+
+const SettingKeyEnableFingerprintUnification = svc_contracts.SettingKeyEnableFingerprintUnification
+
+const SettingKeyEnableIdentityPatch = svc_contracts.SettingKeyEnableIdentityPatch
+
+const SettingKeyEnableMetadataPassthrough = svc_contracts.SettingKeyEnableMetadataPassthrough
+
+const SettingKeyEnableModelFallback = svc_contracts.SettingKeyEnableModelFallback
+
+const SettingKeyFallbackModelAnthropic = svc_contracts.SettingKeyFallbackModelAnthropic
+
+const SettingKeyFallbackModelAntigravity = svc_contracts.SettingKeyFallbackModelAntigravity
+
+const SettingKeyFallbackModelGemini = svc_contracts.SettingKeyFallbackModelGemini
+
+const SettingKeyFallbackModelOpenAI = svc_contracts.SettingKeyFallbackModelOpenAI
+
+const SettingKeyForceEmailOnThirdPartySignup = svc_contracts.SettingKeyForceEmailOnThirdPartySignup
+
+const SettingKeyForwardedClientIPHeaders = svc_contracts.SettingKeyForwardedClientIPHeaders
+
+const SettingKeyGeminiQuotaPolicy = svc_contracts.SettingKeyGeminiQuotaPolicy
+
+const SettingKeyGitHubOAuthClientID = svc_contracts.SettingKeyGitHubOAuthClientID
+
+const SettingKeyGitHubOAuthClientSecret = svc_contracts.SettingKeyGitHubOAuthClientSecret
+
+const SettingKeyGitHubOAuthEnabled = svc_contracts.SettingKeyGitHubOAuthEnabled
+
+const SettingKeyGitHubOAuthFrontendRedirectURL = svc_contracts.SettingKeyGitHubOAuthFrontendRedirectURL
+
+const SettingKeyGitHubOAuthRedirectURL = svc_contracts.SettingKeyGitHubOAuthRedirectURL
+
+const SettingKeyGoogleOAuthClientID = svc_contracts.SettingKeyGoogleOAuthClientID
+
+const SettingKeyGoogleOAuthClientSecret = svc_contracts.SettingKeyGoogleOAuthClientSecret
+
+const SettingKeyGoogleOAuthEnabled = svc_contracts.SettingKeyGoogleOAuthEnabled
+
+const SettingKeyGoogleOAuthFrontendRedirectURL = svc_contracts.SettingKeyGoogleOAuthFrontendRedirectURL
+
+const SettingKeyGoogleOAuthRedirectURL = svc_contracts.SettingKeyGoogleOAuthRedirectURL
+
+const SettingKeyGrokCrossClientModelMapEnabled = svc_contracts.SettingKeyGrokCrossClientModelMapEnabled
+
+const SettingKeyGrokDefaultBaseURLMode = svc_contracts.SettingKeyGrokDefaultBaseURLMode
+
+const SettingKeyGrokDefaultTextModel = svc_contracts.SettingKeyGrokDefaultTextModel
+
+const SettingKeyHideCcsImportButton = svc_contracts.SettingKeyHideCcsImportButton
+
+const SettingKeyHomeContent = svc_contracts.SettingKeyHomeContent
+
+const SettingKeyIdentityPatchPrompt = svc_contracts.SettingKeyIdentityPatchPrompt
+
+const SettingKeyInvitationCodeEnabled = svc_contracts.SettingKeyInvitationCodeEnabled
+
+const SettingKeyLinuxDoConnectClientID = svc_contracts.SettingKeyLinuxDoConnectClientID
+
+const SettingKeyLinuxDoConnectClientSecret = svc_contracts.SettingKeyLinuxDoConnectClientSecret
+
+const SettingKeyLinuxDoConnectEnabled = svc_contracts.SettingKeyLinuxDoConnectEnabled
+
+const SettingKeyLinuxDoConnectRedirectURL = svc_contracts.SettingKeyLinuxDoConnectRedirectURL
+
+const SettingKeyLoginAgreementDocuments = svc_contracts.SettingKeyLoginAgreementDocuments
+
+const SettingKeyLoginAgreementEnabled = svc_contracts.SettingKeyLoginAgreementEnabled
+
+const SettingKeyLoginAgreementMode = svc_contracts.SettingKeyLoginAgreementMode
+
+const SettingKeyLoginAgreementUpdatedAt = svc_contracts.SettingKeyLoginAgreementUpdatedAt
+
+const SettingKeyMaxClaudeCodeVersion = svc_contracts.SettingKeyMaxClaudeCodeVersion
+
+const SettingKeyMaxCodexVersion = svc_contracts.SettingKeyMaxCodexVersion
+
+const SettingKeyMinClaudeCodeVersion = svc_contracts.SettingKeyMinClaudeCodeVersion
+
+const SettingKeyMinCodexVersion = svc_contracts.SettingKeyMinCodexVersion
+
+const SettingKeyModelPlazaDescription = svc_contracts.SettingKeyModelPlazaDescription
+
+const SettingKeyModelPlazaEnabled = svc_contracts.SettingKeyModelPlazaEnabled
+
+const SettingKeyModelPlazaRequireAuth = svc_contracts.SettingKeyModelPlazaRequireAuth
+
+const SettingKeyOIDCConnectAllowedSigningAlgs = svc_contracts.SettingKeyOIDCConnectAllowedSigningAlgs
+
+const SettingKeyOIDCConnectAuthorizeURL = svc_contracts.SettingKeyOIDCConnectAuthorizeURL
+
+const SettingKeyOIDCConnectClientID = svc_contracts.SettingKeyOIDCConnectClientID
+
+const SettingKeyOIDCConnectClientSecret = svc_contracts.SettingKeyOIDCConnectClientSecret
+
+const SettingKeyOIDCConnectClockSkewSeconds = svc_contracts.SettingKeyOIDCConnectClockSkewSeconds
+
+const SettingKeyOIDCConnectDiscoveryURL = svc_contracts.SettingKeyOIDCConnectDiscoveryURL
+
+const SettingKeyOIDCConnectEnabled = svc_contracts.SettingKeyOIDCConnectEnabled
+
+const SettingKeyOIDCConnectFrontendRedirectURL = svc_contracts.SettingKeyOIDCConnectFrontendRedirectURL
+
+const SettingKeyOIDCConnectIssuerURL = svc_contracts.SettingKeyOIDCConnectIssuerURL
+
+const SettingKeyOIDCConnectJWKSURL = svc_contracts.SettingKeyOIDCConnectJWKSURL
+
+const SettingKeyOIDCConnectProviderName = svc_contracts.SettingKeyOIDCConnectProviderName
+
+const SettingKeyOIDCConnectRedirectURL = svc_contracts.SettingKeyOIDCConnectRedirectURL
+
+const SettingKeyOIDCConnectRequireEmailVerified = svc_contracts.SettingKeyOIDCConnectRequireEmailVerified
+
+const SettingKeyOIDCConnectScopes = svc_contracts.SettingKeyOIDCConnectScopes
+
+const SettingKeyOIDCConnectTokenAuthMethod = svc_contracts.SettingKeyOIDCConnectTokenAuthMethod
+
+const SettingKeyOIDCConnectTokenURL = svc_contracts.SettingKeyOIDCConnectTokenURL
+
+const SettingKeyOIDCConnectUsePKCE = svc_contracts.SettingKeyOIDCConnectUsePKCE
+
+const SettingKeyOIDCConnectUserInfoEmailPath = svc_contracts.SettingKeyOIDCConnectUserInfoEmailPath
+
+const SettingKeyOIDCConnectUserInfoIDPath = svc_contracts.SettingKeyOIDCConnectUserInfoIDPath
+
+const SettingKeyOIDCConnectUserInfoURL = svc_contracts.SettingKeyOIDCConnectUserInfoURL
+
+const SettingKeyOIDCConnectUserInfoUsernamePath = svc_contracts.SettingKeyOIDCConnectUserInfoUsernamePath
+
+const SettingKeyOIDCConnectValidateIDToken = svc_contracts.SettingKeyOIDCConnectValidateIDToken
+
+const SettingKeyOllamaCloudUsageSettings = svc_contracts.SettingKeyOllamaCloudUsageSettings
+
+const SettingKeyOpenAIAPIKeyHealthBreakerSettings = svc_contracts.SettingKeyOpenAIAPIKeyHealthBreakerSettings
+
+const SettingKeyOpenAIAdvancedSchedulerLBTopK = svc_contracts.SettingKeyOpenAIAdvancedSchedulerLBTopK
+
+const SettingKeyOpenAIAdvancedSchedulerStickyWeightedEnabled = svc_contracts.SettingKeyOpenAIAdvancedSchedulerStickyWeightedEnabled
+
+const SettingKeyOpenAIAdvancedSchedulerSubscriptionPriorityEnabled = svc_contracts.SettingKeyOpenAIAdvancedSchedulerSubscriptionPriorityEnabled
+
+const SettingKeyOpenAIAdvancedSchedulerWeightErrorRate = svc_contracts.SettingKeyOpenAIAdvancedSchedulerWeightErrorRate
+
+const SettingKeyOpenAIAdvancedSchedulerWeightLoad = svc_contracts.SettingKeyOpenAIAdvancedSchedulerWeightLoad
+
+const SettingKeyOpenAIAdvancedSchedulerWeightPreviousResponse = svc_contracts.SettingKeyOpenAIAdvancedSchedulerWeightPreviousResponse
+
+const SettingKeyOpenAIAdvancedSchedulerWeightPriority = svc_contracts.SettingKeyOpenAIAdvancedSchedulerWeightPriority
+
+const SettingKeyOpenAIAdvancedSchedulerWeightQueue = svc_contracts.SettingKeyOpenAIAdvancedSchedulerWeightQueue
+
+const SettingKeyOpenAIAdvancedSchedulerWeightQuotaHeadroom = svc_contracts.SettingKeyOpenAIAdvancedSchedulerWeightQuotaHeadroom
+
+const SettingKeyOpenAIAdvancedSchedulerWeightReset = svc_contracts.SettingKeyOpenAIAdvancedSchedulerWeightReset
+
+const SettingKeyOpenAIAdvancedSchedulerWeightSessionSticky = svc_contracts.SettingKeyOpenAIAdvancedSchedulerWeightSessionSticky
+
+const SettingKeyOpenAIAdvancedSchedulerWeightTTFT = svc_contracts.SettingKeyOpenAIAdvancedSchedulerWeightTTFT
+
+const SettingKeyOpenAIAdvancedSchedulerWeightUpstreamCost = svc_contracts.SettingKeyOpenAIAdvancedSchedulerWeightUpstreamCost
+
+const SettingKeyOpenAIAllowClaudeCodeCodexPlugin = svc_contracts.SettingKeyOpenAIAllowClaudeCodeCodexPlugin
+
+const SettingKeyOpenAICodexClientVersion = svc_contracts.SettingKeyOpenAICodexClientVersion
+
+const SettingKeyOpenAICodexClientVersionSynced = svc_contracts.SettingKeyOpenAICodexClientVersionSynced
+
+const SettingKeyOpenAICodexUserAgent = svc_contracts.SettingKeyOpenAICodexUserAgent
+
+const SettingKeyOpenAICodexVersionAutoSyncEnabled = svc_contracts.SettingKeyOpenAICodexVersionAutoSyncEnabled
+
+const SettingKeyOpenAIFastPolicySettings = svc_contracts.SettingKeyOpenAIFastPolicySettings
+
+const SettingKeyOpenAIImagesOAuthUnavailableCooldownSettings = svc_contracts.SettingKeyOpenAIImagesOAuthUnavailableCooldownSettings
+
+const SettingKeyOpenAILowUpstreamRatePriorityEnabled = svc_contracts.SettingKeyOpenAILowUpstreamRatePriorityEnabled
+
+const SettingKeyOpenAIOAuthSchedulingRateMultiplier = svc_contracts.SettingKeyOpenAIOAuthSchedulingRateMultiplier
+
+const SettingKeyOpenAITTFTMode = svc_contracts.SettingKeyOpenAITTFTMode
+
+const SettingKeyOpenCodeGoUsageSettings = svc_contracts.SettingKeyOpenCodeGoUsageSettings
+
+const SettingKeyOpsAdvancedSettings = svc_contracts.SettingKeyOpsAdvancedSettings
+
+const SettingKeyOpsAlertRuntimeSettings = svc_contracts.SettingKeyOpsAlertRuntimeSettings
+
+const SettingKeyOpsEmailNotificationConfig = svc_contracts.SettingKeyOpsEmailNotificationConfig
+
+const SettingKeyOpsMetricsIntervalSeconds = svc_contracts.SettingKeyOpsMetricsIntervalSeconds
+
+const SettingKeyOpsMonitoringEnabled = svc_contracts.SettingKeyOpsMonitoringEnabled
+
+const SettingKeyOpsQueryModeDefault = svc_contracts.SettingKeyOpsQueryModeDefault
+
+const SettingKeyOpsRealtimeMonitoringEnabled = svc_contracts.SettingKeyOpsRealtimeMonitoringEnabled
+
+const SettingKeyOpsRuntimeLogConfig = svc_contracts.SettingKeyOpsRuntimeLogConfig
+
+const SettingKeyOverloadCooldownSettings = svc_contracts.SettingKeyOverloadCooldownSettings
+
+const SettingKeyPanelRateLimitSettings = svc_contracts.SettingKeyPanelRateLimitSettings
+
+const SettingKeyPasskeyEnabled = svc_contracts.SettingKeyPasskeyEnabled
+
+const SettingKeyPasswordResetEnabled = svc_contracts.SettingKeyPasswordResetEnabled
+
+const SettingKeyPluginManagementEnabled = svc_contracts.SettingKeyPluginManagementEnabled
+
+const SettingKeyPromoCodeEnabled = svc_contracts.SettingKeyPromoCodeEnabled
+
+const SettingKeyPurchaseSubscriptionEnabled = svc_contracts.SettingKeyPurchaseSubscriptionEnabled
+
+const SettingKeyPurchaseSubscriptionURL = svc_contracts.SettingKeyPurchaseSubscriptionURL
+
+const SettingKeyRateLimit429CooldownSettings = svc_contracts.SettingKeyRateLimit429CooldownSettings
+
+const SettingKeyRectifierSettings = svc_contracts.SettingKeyRectifierSettings
+
+const SettingKeyRegistrationEmailBlacklist = svc_contracts.SettingKeyRegistrationEmailBlacklist
+
+const SettingKeyRegistrationEmailDomainQuotaEnabled = svc_contracts.SettingKeyRegistrationEmailDomainQuotaEnabled
+
+const SettingKeyRegistrationEmailSuffixWhitelist = svc_contracts.SettingKeyRegistrationEmailSuffixWhitelist
+
+const SettingKeyRegistrationEnabled = svc_contracts.SettingKeyRegistrationEnabled
+
+const SettingKeyRewriteMessageCacheControl = svc_contracts.SettingKeyRewriteMessageCacheControl
+
+const SettingKeyRiskControlEnabled = svc_contracts.SettingKeyRiskControlEnabled
+
+const SettingKeySessionBindingEnabled = svc_contracts.SettingKeySessionBindingEnabled
+
+const SettingKeySiteLogo = svc_contracts.SettingKeySiteLogo
+
+const SettingKeySiteName = svc_contracts.SettingKeySiteName
+
+const SettingKeySiteSubtitle = svc_contracts.SettingKeySiteSubtitle
+
+const SettingKeyStepUpEnabled = svc_contracts.SettingKeyStepUpEnabled
+
+const SettingKeyStreamTimeoutSettings = svc_contracts.SettingKeyStreamTimeoutSettings
+
+const SettingKeySubscriptionEnabled = svc_contracts.SettingKeySubscriptionEnabled
+
+const SettingKeySubscriptionExpiryNotifyEnabled = svc_contracts.SettingKeySubscriptionExpiryNotifyEnabled
+
+const SettingKeyTableDefaultPageSize = svc_contracts.SettingKeyTableDefaultPageSize
+
+const SettingKeyTablePageSizeOptions = svc_contracts.SettingKeyTablePageSizeOptions
+
+const SettingKeyTencentCaptchaAppID = svc_contracts.SettingKeyTencentCaptchaAppID
+
+const SettingKeyTencentCaptchaAppSecretKey = svc_contracts.SettingKeyTencentCaptchaAppSecretKey
+
+const SettingKeyTencentCaptchaCloudSecretID = svc_contracts.SettingKeyTencentCaptchaCloudSecretID
+
+const SettingKeyTencentCaptchaCloudSecretKey = svc_contracts.SettingKeyTencentCaptchaCloudSecretKey
+
+const SettingKeyTencentCaptchaEnabled = svc_contracts.SettingKeyTencentCaptchaEnabled
+
+const SettingKeyTencentCaptchaRegion = svc_contracts.SettingKeyTencentCaptchaRegion
+
+const SettingKeyTotpEnabled = svc_contracts.SettingKeyTotpEnabled
+
+const SettingKeyTurnstileEnabled = svc_contracts.SettingKeyTurnstileEnabled
+
+const SettingKeyTurnstileSecretKey = svc_contracts.SettingKeyTurnstileSecretKey
+
+const SettingKeyTurnstileSiteKey = svc_contracts.SettingKeyTurnstileSiteKey
+
+const SettingKeyUpstreamBillingProbeSettings = svc_contracts.SettingKeyUpstreamBillingProbeSettings
+
+const SettingKeyWeChatConnectAppID = svc_contracts.SettingKeyWeChatConnectAppID
+
+const SettingKeyWeChatConnectAppSecret = svc_contracts.SettingKeyWeChatConnectAppSecret
+
+const SettingKeyWeChatConnectEnabled = svc_contracts.SettingKeyWeChatConnectEnabled
+
+const SettingKeyWeChatConnectFrontendRedirectURL = svc_contracts.SettingKeyWeChatConnectFrontendRedirectURL
+
+const SettingKeyWeChatConnectMPAppID = svc_contracts.SettingKeyWeChatConnectMPAppID
+
+const SettingKeyWeChatConnectMPAppSecret = svc_contracts.SettingKeyWeChatConnectMPAppSecret
+
+const SettingKeyWeChatConnectMPEnabled = svc_contracts.SettingKeyWeChatConnectMPEnabled
+
+const SettingKeyWeChatConnectMobileAppID = svc_contracts.SettingKeyWeChatConnectMobileAppID
+
+const SettingKeyWeChatConnectMobileAppSecret = svc_contracts.SettingKeyWeChatConnectMobileAppSecret
+
+const SettingKeyWeChatConnectMobileEnabled = svc_contracts.SettingKeyWeChatConnectMobileEnabled
+
+const SettingKeyWeChatConnectMode = svc_contracts.SettingKeyWeChatConnectMode
+
+const SettingKeyWeChatConnectOpenAppID = svc_contracts.SettingKeyWeChatConnectOpenAppID
+
+const SettingKeyWeChatConnectOpenAppSecret = svc_contracts.SettingKeyWeChatConnectOpenAppSecret
+
+const SettingKeyWeChatConnectOpenEnabled = svc_contracts.SettingKeyWeChatConnectOpenEnabled
+
+const SettingKeyWeChatConnectRedirectURL = svc_contracts.SettingKeyWeChatConnectRedirectURL
+
+const SettingKeyWeChatConnectScopes = svc_contracts.SettingKeyWeChatConnectScopes
+
+const SettingKeyWebSearchEmulationConfig = svc_contracts.SettingKeyWebSearchEmulationConfig
+
+const StatusActive = svc_contracts.StatusActive
+
+const StatusDisabled = svc_contracts.StatusDisabled
+
+const StatusError = svc_contracts.StatusError
+
+const StatusExpired = svc_contracts.StatusExpired
+
+const StatusUnused = svc_contracts.StatusUnused
+
+const StatusUsed = svc_contracts.StatusUsed
+
+const StreamTimeoutActionError = svc_contracts.StreamTimeoutActionError
+
+const StreamTimeoutActionNone = svc_contracts.StreamTimeoutActionNone
+
+const StreamTimeoutActionTempUnsched = svc_contracts.StreamTimeoutActionTempUnsched
+
+const SubscriptionStatusActive = svc_contracts.SubscriptionStatusActive
+
+const SubscriptionStatusExpired = svc_contracts.SubscriptionStatusExpired
+
+const SubscriptionStatusRevoked = svc_contracts.SubscriptionStatusRevoked
+
+const SubscriptionStatusSuspended = svc_contracts.SubscriptionStatusSuspended
+
+const TencentCaptchaRegionCN = svc_contracts.TencentCaptchaRegionCN
+
+const TencentCaptchaRegionINTL = svc_contracts.TencentCaptchaRegionINTL
+
+const UpstreamBillingProbeEnabledExtraKey = svc_contracts.UpstreamBillingProbeEnabledExtraKey
+
+const UpstreamBillingProbeExtraKey = svc_contracts.UpstreamBillingProbeExtraKey
+
+const UpstreamBillingProbeStatusFailed = svc_contracts.UpstreamBillingProbeStatusFailed
+
+const UpstreamBillingProbeStatusOK = svc_contracts.UpstreamBillingProbeStatusOK
+
+const UpstreamBillingProbeStatusUnsupported = svc_contracts.UpstreamBillingProbeStatusUnsupported
+
+const UpstreamBillingRateSyncEnabledExtraKey = svc_contracts.UpstreamBillingRateSyncEnabledExtraKey
+
+const UpstreamModelMetadataExtraKey = svc_contracts.UpstreamModelMetadataExtraKey
+
+const UpstreamModelSyncErrorConfiguration = svc_contracts.UpstreamModelSyncErrorConfiguration
+
+const UpstreamModelSyncErrorInternal = svc_contracts.UpstreamModelSyncErrorInternal
+
+const UpstreamModelSyncErrorUnsupported = svc_contracts.UpstreamModelSyncErrorUnsupported
+
+const UpstreamModelSyncErrorUpstream = svc_contracts.UpstreamModelSyncErrorUpstream
+
+func ApplyLegacyRequestFields(requestType svc_contracts.RequestType, fallbackStream bool, fallbackOpenAIWSMode bool) (stream bool, openAIWSMode bool) {
+	return svc_contracts.ApplyLegacyRequestFields(requestType, fallbackStream, fallbackOpenAIWSMode)
+}
+
+func BuildBedrockURL(region, modelID string, stream bool) string {
+	return svc_contracts.BuildBedrockURL(region, modelID, stream)
+}
+
+func ClaudeCodeSessionIDFromHeader(c *gin.Context) string {
+	return svc_contracts.ClaudeCodeSessionIDFromHeader(c)
+}
+
+func CodexCanonicalClientVersion() string { return svc_contracts.CodexCanonicalClientVersion() }
+
+func CodexCanonicalUserAgent() string { return svc_contracts.CodexCanonicalUserAgent() }
+
+func CompareVersions(a, b string) int { return svc_contracts.CompareVersions(a, b) }
+
+func CompositeRouteSourceFromContext(ctx context.Context) (string, bool) {
+	return svc_contracts.CompositeRouteSourceFromContext(ctx)
+}
+
+func ComputeQuotaResetAt(extra map[string]any) { svc_contracts.ComputeQuotaResetAt(extra) }
+
+func ExtractCLIVersion(ua string) string { return svc_contracts.ExtractCLIVersion(ua) }
+
+func FilterCodexModelIDsForGroup(modelIDs []string, group *svc_contracts.Group) []string {
+	return svc_contracts.FilterCodexModelIDsForGroup(modelIDs, group)
+}
+
+func FormatMetadataUserID(deviceID, accountUUID, sessionID, uaVersion string) string {
+	return svc_contracts.FormatMetadataUserID(deviceID, accountUUID, sessionID, uaVersion)
+}
+
+func IsGPTImageGenerationModel(model string) bool {
+	return svc_contracts.IsGPTImageGenerationModel(model)
+}
+
+func IsOllamaCloudUsageAccount(account *svc_contracts.Account) bool {
+	return svc_contracts.IsOllamaCloudUsageAccount(account)
+}
+
+func IsOpenCodeGoUsageAccount(account *svc_contracts.Account) bool {
+	return svc_contracts.IsOpenCodeGoUsageAccount(account)
+}
+
+func IsOpenCodeUnsupportedModel(model string) bool {
+	return svc_contracts.IsOpenCodeUnsupportedModel(model)
+}
+
+func IsUpstreamBillingProbeIdentity(platform, accountType string) bool {
+	return svc_contracts.IsUpstreamBillingProbeIdentity(platform, accountType)
+}
+
+func IsWindowExpired(windowStart *time.Time, duration time.Duration) bool {
+	return svc_contracts.IsWindowExpired(windowStart, duration)
+}
+
+func LookupProviderProfile(platform string) *svc_contracts.ProviderProfile {
+	return svc_contracts.LookupProviderProfile(platform)
+}
+
+func MergeGrokCatalogObservation(previous *svc_contracts.GrokObservedModelsSnapshot, observation svc_contracts.GrokCatalogObservation) (*svc_contracts.GrokObservedModelsSnapshot, bool, error) {
+	return svc_contracts.MergeGrokCatalogObservation(previous, observation)
+}
+
+func NewBedrockSigner(accessKeyID, secretAccessKey, sessionToken, region string) *svc_contracts.BedrockSigner {
+	return svc_contracts.NewBedrockSigner(accessKeyID, secretAccessKey, sessionToken, region)
+}
+
+func NewBedrockSignerFromAccount(account *svc_contracts.Account) (*svc_contracts.BedrockSigner, error) {
+	return svc_contracts.NewBedrockSignerFromAccount(account)
+}
+
+func NewGrokCatalogScope(accountID int64, accountType, modelsURL string) (*svc_contracts.GrokCatalogScope, error) {
+	return svc_contracts.NewGrokCatalogScope(accountID, accountType, modelsURL)
+}
+
+func NormalizeCodexClientVersion(version string) string {
+	return svc_contracts.NormalizeCodexClientVersion(version)
+}
+
+func NormalizeEmailForAliasDedup(email string) string {
+	return svc_contracts.NormalizeEmailForAliasDedup(email)
+}
+
+func NormalizeFixedQuotaWindows(extra map[string]any) {
+	svc_contracts.NormalizeFixedQuotaWindows(extra)
+}
+
+func NormalizeGrokMediaModelForEndpoint(endpoint svc_contracts.GrokMediaEndpoint, model string, hasInputImage bool) string {
+	return svc_contracts.NormalizeGrokMediaModelForEndpoint(endpoint, model, hasInputImage)
+}
+
+func NormalizeIdempotencyKey(raw string) (string, error) {
+	return svc_contracts.NormalizeIdempotencyKey(raw)
+}
+
+func NormalizeMaxReasoningEffort(raw string) string {
+	return svc_contracts.NormalizeMaxReasoningEffort(raw)
+}
+
+func NormalizeMaxReasoningEffortOverLimit(raw string) string {
+	return svc_contracts.NormalizeMaxReasoningEffortOverLimit(raw)
+}
+
+func NormalizeOpenAICompatiblePlatform(platform string) string {
+	return svc_contracts.NormalizeOpenAICompatiblePlatform(platform)
+}
+
+func NormalizeOpenAIPersonalAccessTokenCredentials(account *svc_contracts.Account, tokenInfo *svc_contracts.OpenAITokenInfo, credentials map[string]any) map[string]any {
+	return svc_contracts.NormalizeOpenAIPersonalAccessTokenCredentials(account, tokenInfo, credentials)
+}
+
+func NormalizeRegistrationEmailBlacklistEntry(raw string) (string, bool) {
+	return svc_contracts.NormalizeRegistrationEmailBlacklistEntry(raw)
+}
+
+func NormalizeVideoModelPrices(in map[string]map[string]float64) map[string]map[string]float64 {
+	return svc_contracts.NormalizeVideoModelPrices(in)
+}
+
+func ParseCodexRateLimitHeaders(headers http.Header) *svc_contracts.OpenAICodexUsageSnapshot {
+	return svc_contracts.ParseCodexRateLimitHeaders(headers)
+}
+
+func ParseCyberPolicyUserAllowlist(raw string) (map[int64]struct{}, error) {
+	return svc_contracts.ParseCyberPolicyUserAllowlist(raw)
+}
+
+func ParseMetadataUserID(raw string) *svc_contracts.ParsedUserID {
+	return svc_contracts.ParseMetadataUserID(raw)
+}
+
+func ParseNotifyEmails(raw string) []svc_contracts.NotifyEmailEntry {
+	return svc_contracts.ParseNotifyEmails(raw)
+}
+
+func PersistGrokCatalogObservation(ctx context.Context, repo svc_contracts.AccountRepository, accountID int64, observation svc_contracts.GrokCatalogObservation) (*svc_contracts.GrokObservedModelsSnapshot, error) {
+	return svc_contracts.PersistGrokCatalogObservation(ctx, repo, accountID, observation)
+}
+
+func RegistrationEmailBlacklistIdentities(emails []string) map[string]struct{} {
+	return svc_contracts.RegistrationEmailBlacklistIdentities(emails)
+}
+
+func RequestTypeFromLegacy(stream bool, openAIWSMode bool) svc_contracts.RequestType {
+	return svc_contracts.RequestTypeFromLegacy(stream, openAIWSMode)
+}
+
+func RequestedPublicModelFromContext(ctx context.Context) (string, bool) {
+	return svc_contracts.RequestedPublicModelFromContext(ctx)
+}
+
+func ResolveBedrockModelID(account *svc_contracts.Account, requestedModel string) (string, bool) {
+	return svc_contracts.ResolveBedrockModelID(account, requestedModel)
+}
+
+func SanitizeStoredCredentials(platform string, creds map[string]any) map[string]any {
+	return svc_contracts.SanitizeStoredCredentials(platform, creds)
+}
+
+func ValidateOpenAILongContextBillingExtra(platform string, extra map[string]any) error {
+	return svc_contracts.ValidateOpenAILongContextBillingExtra(platform, extra)
+}
+
+func ValidateQuotaResetConfig(extra map[string]any) error {
+	return svc_contracts.ValidateQuotaResetConfig(extra)
+}
+
+func WithHTTPUpstreamProfile(ctx context.Context, profile svc_contracts.HTTPUpstreamProfile) context.Context {
+	return svc_contracts.WithHTTPUpstreamProfile(ctx, profile)
+}
+
+func WithHTTPUpstreamRedirectsDisabled(ctx context.Context) context.Context {
+	return svc_contracts.WithHTTPUpstreamRedirectsDisabled(ctx)
+}
+
+type AICredit = svc_contracts.AICredit
+
+type APIKey = svc_contracts.APIKey
+
+type APIKeyAuthCacheInvalidator = svc_contracts.APIKeyAuthCacheInvalidator
+
+type APIKeyListFilters = svc_contracts.APIKeyListFilters
+
+type APIKeyQuotaUpdater = svc_contracts.APIKeyQuotaUpdater
+
+type APIKeyRateLimitData = svc_contracts.APIKeyRateLimitData
+
+type APIKeyRepository = svc_contracts.APIKeyRepository
+
+type APIKeyUpdateFields = svc_contracts.APIKeyUpdateFields
+
+type Account = svc_contracts.Account
+
+type AccountBulkUpdate = svc_contracts.AccountBulkUpdate
+
+type AccountLoadInfo = svc_contracts.AccountLoadInfo
+
+type AccountRecoveryOptions = svc_contracts.AccountRecoveryOptions
+
+type AccountRepository = svc_contracts.AccountRepository
+
+type AccountRuntimeBlocker = svc_contracts.AccountRuntimeBlocker
+
+type AccountSchedulingThresholdReasonInput = svc_contracts.AccountSchedulingThresholdReasonInput
+
+type AccountTestOptions = svc_contracts.AccountTestOptions
+
+type AccountWithConcurrency = svc_contracts.AccountWithConcurrency
+
+type AcquireResult = svc_contracts.AcquireResult
+
+type AdminBindAuthIdentityChannelInput = svc_contracts.AdminBindAuthIdentityChannelInput
+
+type AdminBindAuthIdentityInput = svc_contracts.AdminBindAuthIdentityInput
+
+type AdminBoundAuthIdentity = svc_contracts.AdminBoundAuthIdentity
+
+type AdminBoundAuthIdentityChannel = svc_contracts.AdminBoundAuthIdentityChannel
+
+type AdminUpdateAPIKeyGroupIDResult = svc_contracts.AdminUpdateAPIKeyGroupIDResult
+
+type AliyunCaptchaConfig = svc_contracts.AliyunCaptchaConfig
+
+type AntigravityAccountSwitchError = svc_contracts.AntigravityAccountSwitchError
+
+type AntigravityModelDetail = svc_contracts.AntigravityModelDetail
+
+type AntigravityModelQuota = svc_contracts.AntigravityModelQuota
+
+type AntigravityOAuthService = svc_contracts.AntigravityOAuthService
+
+type AntigravityQuotaFetcher = svc_contracts.AntigravityQuotaFetcher
+
+type AssignSubscriptionInput = svc_contracts.AssignSubscriptionInput
+
+type AuditLog = svc_contracts.AuditLog
+
+type BackupService = svc_contracts.BackupService
+
+type BalanceChange = svc_contracts.BalanceChange
+
+type BedrockSigner = svc_contracts.BedrockSigner
+
+type BetaPolicyRule = svc_contracts.BetaPolicyRule
+
+type BetaPolicySettings = svc_contracts.BetaPolicySettings
+
+type BillingCache = svc_contracts.BillingCache
+
+type BillingService = svc_contracts.BillingService
+
+type BulkUpdateAccountFilters = svc_contracts.BulkUpdateAccountFilters
+
+type BulkUpdateAccountResult = svc_contracts.BulkUpdateAccountResult
+
+type BulkUpdateAccountsInput = svc_contracts.BulkUpdateAccountsInput
+
+type BulkUpdateAccountsResult = svc_contracts.BulkUpdateAccountsResult
+
+type CNProviderBalanceService = svc_contracts.CNProviderBalanceService
+
+type CNProviderQuotaService = svc_contracts.CNProviderQuotaService
+
+type CaptchaProviderConfig = svc_contracts.CaptchaProviderConfig
+
+type ChannelCacheInvalidator = svc_contracts.ChannelCacheInvalidator
+
+type ChannelModelPricing = svc_contracts.ChannelModelPricing
+
+type ChannelMonitorService = svc_contracts.ChannelMonitorService
+
+type ChannelRepository = svc_contracts.ChannelRepository
+
+type ChannelService = svc_contracts.ChannelService
+
+type CodexRestrictionPolicy = svc_contracts.CodexRestrictionPolicy
+
+type CompositeModelRoute = svc_contracts.CompositeModelRoute
+
+type CompositeModelRouteRepository = svc_contracts.CompositeModelRouteRepository
+
+type CompositeRouteDecision = svc_contracts.CompositeRouteDecision
+
+type CompositeRouteInput = svc_contracts.CompositeRouteInput
+
+type CompositeRoutePreviewRequest = svc_contracts.CompositeRoutePreviewRequest
+
+type CompositeRouteResolver = svc_contracts.CompositeRouteResolver
+
+type ConcurrencyCache = svc_contracts.ConcurrencyCache
+
+type ConcurrencyService = svc_contracts.ConcurrencyService
+
+type CostBreakdown = svc_contracts.CostBreakdown
+
+type CreateAccountInput = svc_contracts.CreateAccountInput
+
+type CreateGroupInput = svc_contracts.CreateGroupInput
+
+type CreateProxyInput = svc_contracts.CreateProxyInput
+
+type CreateUserInput = svc_contracts.CreateUserInput
+
+type DefaultPlatformQuotaSetting = svc_contracts.DefaultPlatformQuotaSetting
+
+type DefaultSubscriptionAssigner = svc_contracts.DefaultSubscriptionAssigner
+
+type DefaultSubscriptionSetting = svc_contracts.DefaultSubscriptionSetting
+
+type DeferredService = svc_contracts.DeferredService
+
+type EmailCache = svc_contracts.EmailCache
+
+type EmailQueueService = svc_contracts.EmailQueueService
+
+type EmailService = svc_contracts.EmailService
+
+type ErrorPassthroughService = svc_contracts.ErrorPassthroughService
+
+type Fingerprint = svc_contracts.Fingerprint
+
+type FlusherMetrics = svc_contracts.FlusherMetrics
+
+type GeminiOAuthService = svc_contracts.GeminiOAuthService
+
+type GeminiQuota = svc_contracts.GeminiQuota
+
+type GeminiQuotaPolicy = svc_contracts.GeminiQuotaPolicy
+
+type GeminiTierPolicy = svc_contracts.GeminiTierPolicy
+
+type GeminiTokenCache = svc_contracts.GeminiTokenCache
+
+type GeminiUsageTotals = svc_contracts.GeminiUsageTotals
+
+type GenerateRedeemCodesInput = svc_contracts.GenerateRedeemCodesInput
+
+type GitHubReleaseClient = svc_contracts.GitHubReleaseClient
+
+type GrokCatalogAttempt = svc_contracts.GrokCatalogAttempt
+
+type GrokCatalogObservation = svc_contracts.GrokCatalogObservation
+
+type GrokCatalogScope = svc_contracts.GrokCatalogScope
+
+type GrokCatalogSnapshotRepository = svc_contracts.GrokCatalogSnapshotRepository
+
+type GrokCredentialMutationSnapshot = svc_contracts.GrokCredentialMutationSnapshot
+
+type GrokMediaEndpoint = svc_contracts.GrokMediaEndpoint
+
+type GrokOAuthReconcileInput = svc_contracts.GrokOAuthReconcileInput
+
+type GrokOAuthReconcileItem = svc_contracts.GrokOAuthReconcileItem
+
+type GrokOAuthReconcileResult = svc_contracts.GrokOAuthReconcileResult
+
+type GrokOAuthService = svc_contracts.GrokOAuthService
+
+type GrokObservedModelsSnapshot = svc_contracts.GrokObservedModelsSnapshot
+
+type GrokQuotaFetcher = svc_contracts.GrokQuotaFetcher
+
+type GrokUpstreamFailureClass = svc_contracts.GrokUpstreamFailureClass
+
+type GrokUpstreamFailureDecision = svc_contracts.GrokUpstreamFailureDecision
+
+type Group = svc_contracts.Group
+
+type GroupCodexModelsManifestConfig = svc_contracts.GroupCodexModelsManifestConfig
+
+type GroupI18n = svc_contracts.GroupI18n
+
+type GroupModelAllowlist = svc_contracts.GroupModelAllowlist
+
+type GroupRPMOverrideInput = svc_contracts.GroupRPMOverrideInput
+
+type GroupRateMultiplierInput = svc_contracts.GroupRateMultiplierInput
+
+type GroupRepository = svc_contracts.GroupRepository
+
+type GroupSortOrderUpdate = svc_contracts.GroupSortOrderUpdate
+
+type HTTPUpstream = svc_contracts.HTTPUpstream
+
+type HTTPUpstreamProfile = svc_contracts.HTTPUpstreamProfile
+
+type IdempotencyCoordinator = svc_contracts.IdempotencyCoordinator
+
+type IdempotencyExecuteOptions = svc_contracts.IdempotencyExecuteOptions
+
+type IdentityCache = svc_contracts.IdentityCache
+
+type IdentityService = svc_contracts.IdentityService
+
+type ImageResultUploader = svc_contracts.ImageResultUploader
+
+type ImageStorageResolver = svc_contracts.ImageStorageResolver
+
+type LeaderLockCache = svc_contracts.LeaderLockCache
+
+type ModelPricing = svc_contracts.ModelPricing
+
+type ModelPricingResolver = svc_contracts.ModelPricingResolver
+
+type NormalizedCodexLimits = svc_contracts.NormalizedCodexLimits
+
+type NotificationEmailSendInput = svc_contracts.NotificationEmailSendInput
+
+type NotificationEmailService = svc_contracts.NotificationEmailService
+
+type NotifyEmailEntry = svc_contracts.NotifyEmailEntry
+
+type NullableInt64Update = svc_contracts.NullableInt64Update
+
+type NullableTimeUpdate = svc_contracts.NullableTimeUpdate
+
+type OAuthService = svc_contracts.OAuthService
+
+type OllamaCloudUsageRateLimitProbeCallback = svc_contracts.OllamaCloudUsageRateLimitProbeCallback
+
+type OpenAIAPIKeyHealthBreakerSettings = svc_contracts.OpenAIAPIKeyHealthBreakerSettings
+
+type OpenAICodexUsageSnapshot = svc_contracts.OpenAICodexUsageSnapshot
+
+type OpenAIEndpointCapability = svc_contracts.OpenAIEndpointCapability
+
+type OpenAIFastPolicyRule = svc_contracts.OpenAIFastPolicyRule
+
+type OpenAIFastPolicySettings = svc_contracts.OpenAIFastPolicySettings
+
+type OpenAIImagesCapability = svc_contracts.OpenAIImagesCapability
+
+type OpenAIImagesOAuthUnavailableCooldownSettings = svc_contracts.OpenAIImagesOAuthUnavailableCooldownSettings
+
+type OpenAIImagesRequest = svc_contracts.OpenAIImagesRequest
+
+type OpenAIImagesUpload = svc_contracts.OpenAIImagesUpload
+
+type OpenAIImagesUpstreamError = svc_contracts.OpenAIImagesUpstreamError
+
+type OpenAIMessagesDispatchModelConfig = svc_contracts.OpenAIMessagesDispatchModelConfig
+
+type OpenAIModelsResponse = svc_contracts.OpenAIModelsResponse
+
+type OpenAIOAuthService = svc_contracts.OpenAIOAuthService
+
+type OpenAITokenInfo = svc_contracts.OpenAITokenInfo
+
+type OpenAIWSIngressLease = svc_contracts.OpenAIWSIngressLease
+
+type OpenAIWSTransportMetricsSnapshot = svc_contracts.OpenAIWSTransportMetricsSnapshot
+
+type OpsAdvancedSettings = svc_contracts.OpsAdvancedSettings
+
+type OpsOpenAIAccountQuotaAutoPauseSettings = svc_contracts.OpsOpenAIAccountQuotaAutoPauseSettings
+
+type OpsQueryMode = svc_contracts.OpsQueryMode
+
+type OpsRepository = svc_contracts.OpsRepository
+
+type OpsService = svc_contracts.OpsService
+
+type OpsStreamError = svc_contracts.OpsStreamError
+
+type OpsSystemLogSink = svc_contracts.OpsSystemLogSink
+
+type OpsUpstreamErrorEvent = svc_contracts.OpsUpstreamErrorEvent
+
+type OverloadCooldownSettings = svc_contracts.OverloadCooldownSettings
+
+type ParsedRequest = svc_contracts.ParsedRequest
+
+type ParsedUserID = svc_contracts.ParsedUserID
+
+type PluginAccountScope = svc_contracts.PluginAccountScope
+
+type PluginTransportError = svc_contracts.PluginTransportError
+
+type PricingInput = svc_contracts.PricingInput
+
+type PricingInterval = svc_contracts.PricingInterval
+
+type PricingService = svc_contracts.PricingService
+
+type PrivacyClientFactory = svc_contracts.PrivacyClientFactory
+
+type ProtocolRule = svc_contracts.ProtocolRule
+
+type ProviderDefaultGrantSettings = svc_contracts.ProviderDefaultGrantSettings
+
+type ProviderProfile = svc_contracts.ProviderProfile
+
+type Proxy = svc_contracts.Proxy
+
+type ProxyAccountSummary = svc_contracts.ProxyAccountSummary
+
+type ProxyBatchDeleteResult = svc_contracts.ProxyBatchDeleteResult
+
+type ProxyBatchDeleteSkipped = svc_contracts.ProxyBatchDeleteSkipped
+
+type ProxyExitInfo = svc_contracts.ProxyExitInfo
+
+type ProxyExitInfoProber = svc_contracts.ProxyExitInfoProber
+
+type ProxyLatencyCache = svc_contracts.ProxyLatencyCache
+
+type ProxyQualityCheckItem = svc_contracts.ProxyQualityCheckItem
+
+type ProxyQualityCheckResult = svc_contracts.ProxyQualityCheckResult
+
+type ProxyRepository = svc_contracts.ProxyRepository
+
+type ProxyTestResult = svc_contracts.ProxyTestResult
+
+type ProxyWithAccountCount = svc_contracts.ProxyWithAccountCount
+
+type QuotaResult = svc_contracts.QuotaResult
+
+type RPMCache = svc_contracts.RPMCache
+
+type RateLimit429CooldownSettings = svc_contracts.RateLimit429CooldownSettings
+
+type ReasoningEffortMapping = svc_contracts.ReasoningEffortMapping
+
+type RectifierSettings = svc_contracts.RectifierSettings
+
+type RedeemCode = svc_contracts.RedeemCode
+
+type RedeemCodeBatchUpdateFields = svc_contracts.RedeemCodeBatchUpdateFields
+
+type RedeemCodeRepository = svc_contracts.RedeemCodeRepository
+
+type ReplaceUserGroupResult = svc_contracts.ReplaceUserGroupResult
+
+type RequestType = svc_contracts.RequestType
+
+type SchedulerCache = svc_contracts.SchedulerCache
+
+type SchedulerSnapshotService = svc_contracts.SchedulerSnapshotService
+
+type SecretEncryptor = svc_contracts.SecretEncryptor
+
+type SessionBinding = svc_contracts.SessionBinding
+
+type SessionLimitCache = svc_contracts.SessionLimitCache
+
+type SettingRepository = svc_contracts.SettingRepository
+
+type ShadowOptions = svc_contracts.ShadowOptions
+
+type StreamTimeoutSettings = svc_contracts.StreamTimeoutSettings
+
+type SuccessfulTestRecoveryResult = svc_contracts.SuccessfulTestRecoveryResult
+
+type TLSFingerprintProfileCache = svc_contracts.TLSFingerprintProfileCache
+
+type TLSFingerprintProfileRepository = svc_contracts.TLSFingerprintProfileRepository
+
+type TLSFingerprintProfileService = svc_contracts.TLSFingerprintProfileService
+
+type TempUnschedCache = svc_contracts.TempUnschedCache
+
+type TempUnschedState = svc_contracts.TempUnschedState
+
+type TencentCaptchaConfig = svc_contracts.TencentCaptchaConfig
+
+type TestConnectionImage = svc_contracts.TestConnectionImage
+
+type TestConnectionResult = svc_contracts.TestConnectionResult
+
+type TestEvent = svc_contracts.TestEvent
+
+type TimingWheelService = svc_contracts.TimingWheelService
+
+type TokenCacheInvalidator = svc_contracts.TokenCacheInvalidator
+
+type UpdateAccountInput = svc_contracts.UpdateAccountInput
+
+type UpdateGroupInput = svc_contracts.UpdateGroupInput
+
+type UpdateProxyInput = svc_contracts.UpdateProxyInput
+
+type UpdateUserInput = svc_contracts.UpdateUserInput
+
+type UpsertUserAvatarInput = svc_contracts.UpsertUserAvatarInput
+
+type UpstreamBillingProbeSettings = svc_contracts.UpstreamBillingProbeSettings
+
+type UpstreamBillingProbeSnapshot = svc_contracts.UpstreamBillingProbeSnapshot
+
+type UpstreamModelMetadata = svc_contracts.UpstreamModelMetadata
+
+type UpstreamModelSyncError = svc_contracts.UpstreamModelSyncError
+
+type UpstreamModelSyncErrorKind = svc_contracts.UpstreamModelSyncErrorKind
+
+type UsageBillingRepository = svc_contracts.UsageBillingRepository
+
+type UsageInfo = svc_contracts.UsageInfo
+
+type UsageLog = svc_contracts.UsageLog
+
+type UsageLogRepository = svc_contracts.UsageLogRepository
+
+type UsageProgress = svc_contracts.UsageProgress
+
+type User = svc_contracts.User
+
+type UserAuthIdentityRecord = svc_contracts.UserAuthIdentityRecord
+
+type UserAvatar = svc_contracts.UserAvatar
+
+type UserGroupRPMStatus = svc_contracts.UserGroupRPMStatus
+
+type UserGroupRateEntry = svc_contracts.UserGroupRateEntry
+
+type UserGroupRateRepository = svc_contracts.UserGroupRateRepository
+
+type UserListFilters = svc_contracts.UserListFilters
+
+type UserLoadInfo = svc_contracts.UserLoadInfo
+
+type UserPlatformQuotaCacheEntry = svc_contracts.UserPlatformQuotaCacheEntry
+
+type UserPlatformQuotaKey = svc_contracts.UserPlatformQuotaKey
+
+type UserPlatformQuotaRecord = svc_contracts.UserPlatformQuotaRecord
+
+type UserPlatformQuotaRepository = svc_contracts.UserPlatformQuotaRepository
+
+type UserPlatformQuotaSnapshot = svc_contracts.UserPlatformQuotaSnapshot
+
+type UserPlatformQuotaUsageFlusher = svc_contracts.UserPlatformQuotaUsageFlusher
+
+type UserRPMCache = svc_contracts.UserRPMCache
+
+type UserRPMStatus = svc_contracts.UserRPMStatus
+
+type UserRepository = svc_contracts.UserRepository
+
+type UserSubscription = svc_contracts.UserSubscription
+
+type UserSubscriptionRepository = svc_contracts.UserSubscriptionRepository
+
+type UserUpdateFields = svc_contracts.UserUpdateFields
+
+type UserWithConcurrency = svc_contracts.UserWithConcurrency
+
+type WeChatConnectOAuthConfig = svc_contracts.WeChatConnectOAuthConfig
+
+type WebSearchEmulationConfig = svc_contracts.WebSearchEmulationConfig
+
+type WebSearchProviderConfig = svc_contracts.WebSearchProviderConfig
+
+var ErrAPIKeyAuthOverloaded = svc_contracts.ErrAPIKeyAuthOverloaded
+
+var ErrAPIKeyCountExceeded = svc_contracts.ErrAPIKeyCountExceeded
+
+var ErrAPIKeyCreateLimited = svc_contracts.ErrAPIKeyCreateLimited
+
+var ErrAPIKeyExists = svc_contracts.ErrAPIKeyExists
+
+var ErrAPIKeyExpired = svc_contracts.ErrAPIKeyExpired
+
+var ErrAPIKeyInvalidChars = svc_contracts.ErrAPIKeyInvalidChars
+
+var ErrAPIKeyNotFound = svc_contracts.ErrAPIKeyNotFound
+
+var ErrAPIKeyQuotaExhausted = svc_contracts.ErrAPIKeyQuotaExhausted
+
+var ErrAPIKeyRateLimit1dExceeded = svc_contracts.ErrAPIKeyRateLimit1dExceeded
+
+var ErrAPIKeyRateLimit5hExceeded = svc_contracts.ErrAPIKeyRateLimit5hExceeded
+
+var ErrAPIKeyRateLimit7dExceeded = svc_contracts.ErrAPIKeyRateLimit7dExceeded
+
+var ErrAPIKeyRateLimited = svc_contracts.ErrAPIKeyRateLimited
+
+var ErrAPIKeyTooShort = svc_contracts.ErrAPIKeyTooShort
+
+var ErrAccessTokenExpired = svc_contracts.ErrAccessTokenExpired
+
+var ErrAccountNotFound = svc_contracts.ErrAccountNotFound
+
+var ErrAdjustWouldExpire = svc_contracts.ErrAdjustWouldExpire
+
+var ErrAvatarInvalid = svc_contracts.ErrAvatarInvalid
+
+var ErrAvatarNotImage = svc_contracts.ErrAvatarNotImage
+
+var ErrAvatarTooLarge = svc_contracts.ErrAvatarTooLarge
+
+var ErrBalanceNegative = svc_contracts.ErrBalanceNegative
+
+var ErrCaptchaProviderConflict = svc_contracts.ErrCaptchaProviderConflict
+
+var ErrDailyLimitExceeded = svc_contracts.ErrDailyLimitExceeded
+
+var ErrEmailDomainRegistrationLimit = svc_contracts.ErrEmailDomainRegistrationLimit
+
+var ErrEmailExists = svc_contracts.ErrEmailExists
+
+var ErrEmailReserved = svc_contracts.ErrEmailReserved
+
+var ErrEmailSuffixNotAllowed = svc_contracts.ErrEmailSuffixNotAllowed
+
+var ErrEmailVerifyRequired = svc_contracts.ErrEmailVerifyRequired
+
+var ErrGroupNotAllowed = svc_contracts.ErrGroupNotAllowed
+
+var ErrGroupNotFound = svc_contracts.ErrGroupNotFound
+
+var ErrGroupNotSubscriptionType = svc_contracts.ErrGroupNotSubscriptionType
+
+var ErrIdempotencyKeyRequired = svc_contracts.ErrIdempotencyKeyRequired
+
+var ErrIdentityProviderInvalid = svc_contracts.ErrIdentityProviderInvalid
+
+var ErrIdentityRedirectInvalid = svc_contracts.ErrIdentityRedirectInvalid
+
+var ErrIdentityUnbindLastMethod = svc_contracts.ErrIdentityUnbindLastMethod
+
+var ErrInsufficientBalance = svc_contracts.ErrInsufficientBalance
+
+var ErrInsufficientPerms = svc_contracts.ErrInsufficientPerms
+
+var ErrInvalidCredentials = svc_contracts.ErrInvalidCredentials
+
+var ErrInvalidIPPattern = svc_contracts.ErrInvalidIPPattern
+
+var ErrInvalidInput = svc_contracts.ErrInvalidInput
+
+var ErrInvalidToken = svc_contracts.ErrInvalidToken
+
+var ErrInvitationCodeInvalid = svc_contracts.ErrInvitationCodeInvalid
+
+var ErrInvitationCodeRequired = svc_contracts.ErrInvitationCodeRequired
+
+var ErrMonthlyLimitExceeded = svc_contracts.ErrMonthlyLimitExceeded
+
+var ErrNotifyCodeUserRateLimit = svc_contracts.ErrNotifyCodeUserRateLimit
+
+var ErrOAuthInvitationRequired = svc_contracts.ErrOAuthInvitationRequired
+
+var ErrPasswordIncorrect = svc_contracts.ErrPasswordIncorrect
+
+var ErrRedeemCodeExpired = svc_contracts.ErrRedeemCodeExpired
+
+var ErrRedeemCodeLocked = svc_contracts.ErrRedeemCodeLocked
+
+var ErrRedeemCodeNotFound = svc_contracts.ErrRedeemCodeNotFound
+
+var ErrRedeemCodeUsed = svc_contracts.ErrRedeemCodeUsed
+
+var ErrRedeemRateLimited = svc_contracts.ErrRedeemRateLimited
+
+var ErrRefreshTokenExpired = svc_contracts.ErrRefreshTokenExpired
+
+var ErrRefreshTokenInvalid = svc_contracts.ErrRefreshTokenInvalid
+
+var ErrRefreshTokenReused = svc_contracts.ErrRefreshTokenReused
+
+var ErrRegDisabled = svc_contracts.ErrRegDisabled
+
+var ErrServiceUnavailable = svc_contracts.ErrServiceUnavailable
+
+var ErrSettingNotFound = svc_contracts.ErrSettingNotFound
+
+var ErrSubscriptionAlreadyExists = svc_contracts.ErrSubscriptionAlreadyExists
+
+var ErrSubscriptionAssignConflict = svc_contracts.ErrSubscriptionAssignConflict
+
+var ErrSubscriptionExpired = svc_contracts.ErrSubscriptionExpired
+
+var ErrSubscriptionNilInput = svc_contracts.ErrSubscriptionNilInput
+
+var ErrSubscriptionNotFound = svc_contracts.ErrSubscriptionNotFound
+
+var ErrSubscriptionNotRevoked = svc_contracts.ErrSubscriptionNotRevoked
+
+var ErrSubscriptionRestoreConflict = svc_contracts.ErrSubscriptionRestoreConflict
+
+var ErrSubscriptionSuspended = svc_contracts.ErrSubscriptionSuspended
+
+var ErrTokenExpired = svc_contracts.ErrTokenExpired
+
+var ErrTokenRevoked = svc_contracts.ErrTokenRevoked
+
+var ErrTokenTooLarge = svc_contracts.ErrTokenTooLarge
+
+var ErrUpstreamBillingProbeAccountInvalid = svc_contracts.ErrUpstreamBillingProbeAccountInvalid
+
+var ErrUpstreamBillingProbeIdentityChanged = svc_contracts.ErrUpstreamBillingProbeIdentityChanged
+
+var ErrUpstreamBillingProbeUnavailable = svc_contracts.ErrUpstreamBillingProbeUnavailable
+
+var ErrUpstreamBillingRateSyncBulkConflict = svc_contracts.ErrUpstreamBillingRateSyncBulkConflict
+
+var ErrUpstreamBillingRateSyncConflict = svc_contracts.ErrUpstreamBillingRateSyncConflict
+
+var ErrUserNotActive = svc_contracts.ErrUserNotActive
+
+var ErrUserNotFound = svc_contracts.ErrUserNotFound
+
+var ErrUserPlatformQuotaFKViolation = svc_contracts.ErrUserPlatformQuotaFKViolation
+
+var ErrWeeklyLimitExceeded = svc_contracts.ErrWeeklyLimitExceeded
