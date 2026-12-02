@@ -1,0 +1,39 @@
+package responsescompat
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// ensureCodexReasoningInclude：带 reasoning 时补齐 include，幂等且保留既有项。
+func TestEnsureCodexReasoningInclude(t *testing.T) {
+
+	body := map[string]any{"reasoning": map[string]any{"effort": "medium"}}
+	require.True(t, EnsureCodexReasoningInclude(body))
+	require.Equal(t, []any{"reasoning.encrypted_content"}, body["include"])
+
+	require.False(t, EnsureCodexReasoningInclude(body))
+
+	body2 := map[string]any{}
+	require.False(t, EnsureCodexReasoningInclude(body2))
+	_, ok := body2["include"]
+	require.False(t, ok)
+
+	body3 := map[string]any{
+		"reasoning": map[string]any{"effort": "high"},
+		"include":   []any{"foo"},
+	}
+	require.True(t, EnsureCodexReasoningInclude(body3))
+	require.Equal(t, []any{"foo", "reasoning.encrypted_content"}, body3["include"])
+}
+
+// defaultCodexSynthInstructions：按模型选用真实 Codex base prompt。
+func TestDefaultCodexSynthInstructionsModelAware(t *testing.T) {
+	require.True(t, strings.Contains(DefaultCodexSynthInstructions("gpt-5-codex"), "You are Codex, based on GPT-5"))
+	require.True(t, strings.Contains(DefaultCodexSynthInstructions("gpt-5.5"), "You are Codex, a coding agent based on GPT-5"))
+	require.False(t, strings.Contains(DefaultCodexSynthInstructions("gpt-5.5"), "You are GPT-5.1 running in the Codex CLI"))
+	require.True(t, strings.Contains(DefaultCodexSynthInstructions("gpt-5.2"), "You are GPT-5.2 running in the Codex CLI"))
+	require.True(t, strings.Contains(DefaultCodexSynthInstructions("gpt-5.1"), "You are GPT-5.1 running in the Codex CLI"))
+}
